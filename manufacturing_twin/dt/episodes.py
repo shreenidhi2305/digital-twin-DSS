@@ -123,3 +123,59 @@ def model_may_be_drifting(rate_per_day: float | None, budget: str | float) -> bo
     if rate_per_day is None:
         return False
     return float(rate_per_day) > 2.0 * float(budget)
+
+
+def episode_ids(alarm, eligible, segment, timestamps_s, merge_seconds: float):
+    """
+    Published episode ids (training notebook), not the dashboard merger.
+
+    Only rows that are both alarming and eligible can belong to an episode.
+    A block is a maximal run of consecutive eligible rows in the same segment.
+    Episodes never cross a block. Inside a block, alarm rows more than
+    `merge_seconds` apart start a new episode. Ids are -1 on non-alarm rows.
+    Returns (ids, n_episodes).
+    """
+    alarm = np.asarray(alarm, dtype=bool)
+    eligible = np.asarray(eligible, dtype=bool)
+    segment = np.asarray(segment)
+    timestamps_s = np.asarray(timestamps_s, dtype=np.float64)
+    prev_eligible = np.r_[False, eligible[:-1]]
+    prev_segment = np.r_[-1, segment[:-1]]
+    block = np.cumsum(eligible & (~prev_eligible | (segment != prev_segment)))
+    idx = np.flatnonzero(alarm & eligible)
+    out = np.full(len(alarm), -1, dtype=np.int64)
+    if len(idx) == 0:
+        return out, 0
+    times = timestamps_s[idx]
+    blocks = block[idx]
+    new = np.r_[True, (blocks[1:] != blocks[:-1]) | ((times[1:] - times[:-1]) > merge_seconds)]
+    ep = np.cumsum(new) - 1
+    out[idx] = ep
+    return out, int(ep[-1] + 1)
+
+
+def observed_seconds(eligible, segment, dt_prev) -> float:
+    """
+    Sum of inter-sample dt on eligible rows whose previous row is eligible
+    and in the same segment. Gaps, buffers, and warm-up rows add nothing.
+    """
+    eligible = np.asarray(eligible, dtype=bool)
+    segment = np.asarray(segment)
+    dt_prev = np.asarray(dt_prev, dtype=np.float64)
+    prev_eligible = np.r_[False, eligible[:-1]]
+    prev_segment = np.r_[-1, segment[:-1]]
+    ok = eligible & prev_eligible & (segment == prev_segment)
+    return float(np.nansum(dt_prev[ok]))
+
+
+def pick_threshold(grid: np.ndarray, rates: np.ndarray, budget: float):
+    """
+    Lowest grid threshold whose episode rate is <= budget at that point and
+    at every larger grid value. Episode counts are not monotone in the
+    threshold, because dropping a bridging alarm can split an episode.
+    """
+    ok = np.asarray(rates) <= budget
+    suffix_ok = np.logical_and.accumulate(ok[::-1])[::-1]
+    if not suffix_ok.any():
+        return None
+    return int(np.argmax(suffix_ok))

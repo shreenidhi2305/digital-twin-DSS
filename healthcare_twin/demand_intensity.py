@@ -56,13 +56,24 @@ import pandas as pd
 import config
 
 
-def compute_demand_intensity(ops_df: pd.DataFrame) -> pd.DataFrame:
-    """Add a dimensionless demand_intensity column to the operational stream."""
+def compute_demand_intensity(ops_df: pd.DataFrame, pattern: str = "hourly") -> pd.DataFrame:
+    """
+    Add a dimensionless demand_intensity column to the operational stream.
+
+    `pattern='hourly'` keeps the observed hour-to-hour shape (the default).
+    `pattern='flat'` replaces that shape with 1.0, so simulated demand is
+    the calibrated mean at every hour.
+    """
+    if pattern not in ("hourly", "flat"):
+        raise ValueError("pattern must be 'hourly' or 'flat'")
     df = ops_df.copy()
     driver = df[config.DEMAND_DRIVER_COLUMN]
     baseline = driver.mean()
     df["demand_baseline"] = baseline
-    df["demand_intensity"] = driver / baseline
+    if pattern == "hourly":
+        df["demand_intensity"] = driver / baseline
+    else:
+        df["demand_intensity"] = 1.0
     return df
 
 
@@ -103,13 +114,18 @@ def implied_admission_fraction_of_footfall(rate: float, monthly_footfall: float)
 
 def compute_simulated_demand(ops_df: pd.DataFrame, total_beds: int, monthly_footfall: float,
                               target_steady_state_occupancy: float = config.TARGET_STEADY_STATE_OCCUPANCY,
-                              time_constant_hours: float = config.SYSTEM_ADJUSTMENT_TIME_CONSTANT_HOURS
+                              time_constant_hours: float = config.SYSTEM_ADJUSTMENT_TIME_CONSTANT_HOURS,
+                              pattern: str = "hourly"
                               ) -> pd.DataFrame:
     """
     Full pipeline: demand_intensity(t) -> hospital-specific simulated_demand(t)
     (patients/hour who plausibly require a bed, for the selected hospital).
+
+    `pattern` is forwarded to compute_demand_intensity. The calibrated
+    baseline rate does not change with the pattern, so a flat pattern has
+    the same mean demand as the hourly pattern.
     """
-    df = compute_demand_intensity(ops_df)
+    df = compute_demand_intensity(ops_df, pattern=pattern)
     rate = hospital_baseline_admission_rate(total_beds, target_steady_state_occupancy, time_constant_hours)
     df["hospital_baseline_admission_rate"] = rate
     df["simulated_demand"] = rate * df["demand_intensity"]

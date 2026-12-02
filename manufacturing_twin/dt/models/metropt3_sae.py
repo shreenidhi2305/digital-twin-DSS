@@ -45,8 +45,17 @@ class MetroSAE(nn.Module):
         self.enc = nn.Linear(n_features, hidden_dim)
         self.dec = nn.Linear(hidden_dim, n_features)
 
-    def forward(self, x: torch.Tensor) -> torch.Tensor:
-        return self.dec(torch.relu(self.enc(x)))
+    def forward(self, x: torch.Tensor, return_hidden: bool = False):
+        """
+        Reconstruction, or (reconstruction, post-ReLU hidden) when
+        `return_hidden` is true. The default return is the reconstruction
+        tensor the frozen detector already uses.
+        """
+        hidden = torch.relu(self.enc(x))
+        recon = self.dec(hidden)
+        if return_hidden:
+            return recon, hidden
+        return recon
 
 
 class ArtifactChecksumError(RuntimeError):

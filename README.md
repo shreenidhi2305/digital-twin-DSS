@@ -150,3 +150,31 @@ conflict. Two small differences from the earlier copies: `retail_twin/app.py`
 is the newer standalone version (dark-mode readability CSS, days-of-supply
 metric), and `healthcare_twin/app.py` has a one-line fix in the Forecasting tab
 (`ts.iloc[...]` on a `DatetimeIndex` raised an AttributeError).
+
+## Ablation study
+
+The manufacturing and healthcare twins are compared in `ablation/`. Retail is
+not part of the study. Variants are listed in `ablation/registry.yaml`.
+
+The manufacturing run retrains the sparse autoencoder (MSE plus an L1 penalty
+on the hidden units) and freezes each alarm threshold on validation. It needs
+the training tables (`features.parquet`, `eval_index.parquet`,
+`sensors_clean.parquet`, `failure_events.csv`), passed with `--data-dir` or
+`METROPT_PACKAGE_DIR`. Those tables are the ones the published model was fit
+on. The dashboard feature builder is a later reconstruction and is not used
+for the ablation. If the tables are missing, features are rebuilt from the
+MetroPT-3 CSV.
+
+```bash
+python -m ablation.run --domain manufacturing --seeds 5 --data-dir PATH_TO_PACKAGE
+python -m ablation.run --domain healthcare --seeds 1
+python -m ablation.run --domain all --seeds 5 --data-dir PATH_TO_PACKAGE
+python -m pytest ablation/tests/test_ablation.py manufacturing_twin/tests/test_metropt3.py
+```
+
+`--seeds 5` uses seeds 42 through 46. Seed 42 is the published seed. Healthcare
+simulation and the linear forecast are deterministic, so they run once.
+Outputs land in `results/ablation/`: one tidy CSV, an aggregated CSV with mean,
+std, and delta versus the full variant, Markdown and LaTeX tables, and one
+figure per domain (PNG and PDF). Checkpoints are cached under
+`results/ablation/cache/` and reused on the next run.

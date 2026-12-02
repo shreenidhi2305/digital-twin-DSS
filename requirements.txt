@@ -13,3 +13,7 @@ torch>=2.2
 # Needed by the twin dashboards that open from the unified app
 # (healthcare_twin/app.py, retail_twin/app.py):
 plotly>=5.18
+
+# Ablation study (python -m ablation.run): parquet training tables and figures.
+pyarrow>=14
+matplotlib>=3.7
