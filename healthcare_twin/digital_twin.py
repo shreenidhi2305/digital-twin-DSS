@@ -39,6 +39,10 @@ Instead:
 
     occupied_beds(t+1) = occupied_beds(t) + inflow(t) - outflow(t)
 
+    The default outflow is occupancy-dependent. outflow_mode='constant'
+    replaces it with a fixed patients/hour rate (an ablation). The default
+    arguments reproduce the original update.
+
 Because outflow is proportional to current occupancy, the system is
 self-correcting (a rising occupied-bed count increases its own outflow),
 which is what keeps it bounded without ever clipping occupancy to
@@ -53,7 +57,9 @@ import config
 
 def run_simulation(ops_df: pd.DataFrame, total_beds: int, doctors: int,
                     nurses: int, midwives: int, initial_occupancy_pct: float,
-                    time_constant_hours: float = config.SYSTEM_ADJUSTMENT_TIME_CONSTANT_HOURS
+                    time_constant_hours: float = config.SYSTEM_ADJUSTMENT_TIME_CONSTANT_HOURS,
+                    outflow_mode: str = "occupancy_dependent",
+                    constant_outflow: float = None
                     ) -> pd.DataFrame:
     """
     Run the bed-occupancy twin over the full external time series for one
@@ -76,9 +82,20 @@ def run_simulation(ops_df: pd.DataFrame, total_beds: int, doctors: int,
     occ0 = initial_occupancy_pct * total_beds
     prev = occ0
 
+    if outflow_mode not in ("occupancy_dependent", "constant"):
+        raise ValueError(
+            "outflow_mode must be 'occupancy_dependent' or 'constant', "
+            f"got {outflow_mode!r}"
+        )
+    if outflow_mode == "constant" and constant_outflow is None:
+        raise ValueError("constant outflow requires constant_outflow (patients/hour)")
+
     for t in range(n):
         inflow = demand[t]
-        outflow = prev / time_constant_hours
+        if outflow_mode == "occupancy_dependent":
+            outflow = prev / time_constant_hours
+        else:
+            outflow = constant_outflow
         nxt = prev + inflow - outflow
         raw_before_floor[t] = nxt
         if nxt < 0:

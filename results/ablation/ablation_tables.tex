@@ -1,0 +1,125 @@
+\begin{table}[t]
+\centering
+\footnotesize
+\begin{tabular}{lllrrr}
+\hline
+Variant & Scenario & Metric & Mean & Std & $\Delta$ full \\
+\hline
+full & 1.0 & alarm\_episodes & 25.2000 & 12.4780 & 0.0000 \\
+hidden\_16 & 1.0 & alarm\_episodes & 41.0000 & 38.7814 & 15.8000 \\
+hidden\_32 & 1.0 & alarm\_episodes & 36.2000 & 13.3304 & 11.0000 \\
+hidden\_8 & 1.0 & alarm\_episodes & 0.0000 & 0.0000 & -25.2000 \\
+no\_episode\_merge & 1.0 & alarm\_episodes & 384.8000 & 602.0164 & 359.6000 \\
+signals\_only & 1.0 & alarm\_episodes & 51.6000 & 63.6459 & 26.4000 \\
+full & 1.0 & episode\_overlap\_precision & 0.2113 & 0.1542 & 0.0000 \\
+hidden\_16 & 1.0 & episode\_overlap\_precision & 0.0109 & 0.0217 & -0.2004 \\
+hidden\_32 & 1.0 & episode\_overlap\_precision & 0.2091 & 0.1381 & -0.0021 \\
+hidden\_8 & 1.0 & episode\_overlap\_precision & -- & -- & -- \\
+no\_episode\_merge & 1.0 & episode\_overlap\_precision & 0.0000 & 0.0000 & -0.2113 \\
+signals\_only & 1.0 & episode\_overlap\_precision & 0.0152 & 0.0174 & -0.1961 \\
+full & 1.0 & events\_detected & 1.6000 & 0.5477 & 0.0000 \\
+hidden\_16 & 1.0 & events\_detected & 0.2000 & 0.4472 & -1.4000 \\
+hidden\_32 & 1.0 & events\_detected & 2.0000 & 0.0000 & 0.4000 \\
+hidden\_8 & 1.0 & events\_detected & 0.0000 & 0.0000 & -1.6000 \\
+no\_episode\_merge & 1.0 & events\_detected & 0.0000 & 0.0000 & -1.6000 \\
+signals\_only & 1.0 & events\_detected & 0.6000 & 0.5477 & -1.0000 \\
+full & 1.0 & false\_alarm\_episodes\_per\_day & 0.2710 & 0.1010 & 0.0000 \\
+hidden\_16 & 1.0 & false\_alarm\_episodes\_per\_day & 0.5731 & 0.5467 & 0.3021 \\
+hidden\_32 & 1.0 & false\_alarm\_episodes\_per\_day & 0.4122 & 0.1924 & 0.1412 \\
+hidden\_8 & 1.0 & false\_alarm\_episodes\_per\_day & 0.0000 & 0.0000 & -0.2710 \\
+no\_episode\_merge & 1.0 & false\_alarm\_episodes\_per\_day & 5.4322 & 8.4986 & 5.1612 \\
+signals\_only & 1.0 & false\_alarm\_episodes\_per\_day & 0.7171 & 0.8881 & 0.4461 \\
+full & 1.0 & raw\_alarm\_rows & 4698.2000 & 2100.3747 & 0.0000 \\
+hidden\_16 & 1.0 & raw\_alarm\_rows & 795.8000 & 549.7860 & -3902.4000 \\
+hidden\_32 & 1.0 & raw\_alarm\_rows & 5516.0000 & 2328.2927 & 817.8000 \\
+hidden\_8 & 1.0 & raw\_alarm\_rows & 0.0000 & 0.0000 & -4698.2000 \\
+no\_episode\_merge & 1.0 & raw\_alarm\_rows & 384.8000 & 602.0164 & -4313.4000 \\
+signals\_only & 1.0 & raw\_alarm\_rows & 4320.2000 & 2215.5396 & -378.0000 \\
+full & none & auroc & 0.9793 & 0.0165 & 0.0000 \\
+hidden\_16 & none & auroc & 0.9603 & 0.0163 & -0.0191 \\
+hidden\_32 & none & auroc & 0.9838 & 0.0123 & 0.0045 \\
+hidden\_8 & none & auroc & 0.9850 & 0.0022 & 0.0057 \\
+no\_episode\_merge & none & auroc & 0.9793 & 0.0165 & 0.0000 \\
+signals\_only & none & auroc & 0.9829 & 0.0016 & 0.0036 \\
+full & none & pr\_auc & 0.5411 & 0.2674 & 0.0000 \\
+hidden\_16 & none & pr\_auc & 0.2964 & 0.0885 & -0.2447 \\
+hidden\_32 & none & pr\_auc & 0.5763 & 0.2261 & 0.0352 \\
+hidden\_8 & none & pr\_auc & 0.5068 & 0.0325 & -0.0343 \\
+no\_episode\_merge & none & pr\_auc & 0.5411 & 0.2674 & 0.0000 \\
+signals\_only & none & pr\_auc & 0.4630 & 0.0104 & -0.0781 \\
+\hline
+\end{tabular}
+\caption{Manufacturing ablations at the primary 1.0 episode/day budget. Ranking metrics have scenario `none`. Mean and sample std over seeds.}
+\end{table}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\begin{tabular}{lllrrr}
+\hline
+Variant & Scenario & Metric & Mean & Std & $\Delta$ full \\
+\hline
+constant\_outflow & 40 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+flat\_demand & 40 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+full & 40 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+constant\_outflow & 40 & mean\_occupancy & 0.4091 & 0.0000 & -0.2937 \\
+flat\_demand & 40 & mean\_occupancy & 0.7019 & 0.0000 & -0.0010 \\
+full & 40 & mean\_occupancy & 0.7028 & 0.0000 & 0.0000 \\
+constant\_outflow & 40 & peak\_occupancy & 0.4330 & 0.0000 & -0.3652 \\
+flat\_demand & 40 & peak\_occupancy & 0.7927 & 0.0000 & -0.0055 \\
+full & 40 & peak\_occupancy & 0.7982 & 0.0000 & 0.0000 \\
+constant\_outflow & 40 & rmse\_vs\_full & 0.3102 & 0.0000 & 0.3102 \\
+flat\_demand & 40 & rmse\_vs\_full & 0.0134 & 0.0000 & 0.0134 \\
+full & 40 & rmse\_vs\_full & 0.0000 & 0.0000 & 0.0000 \\
+constant\_outflow & 60 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+flat\_demand & 60 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+full & 60 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+constant\_outflow & 60 & mean\_occupancy & 0.6091 & 0.0000 & -0.1428 \\
+flat\_demand & 60 & mean\_occupancy & 0.7509 & 0.0000 & -0.0010 \\
+full & 60 & mean\_occupancy & 0.7519 & 0.0000 & 0.0000 \\
+constant\_outflow & 60 & peak\_occupancy & 0.6330 & 0.0000 & -0.1740 \\
+flat\_demand & 60 & peak\_occupancy & 0.7963 & 0.0000 & -0.0106 \\
+full & 60 & peak\_occupancy & 0.8070 & 0.0000 & 0.0000 \\
+constant\_outflow & 60 & rmse\_vs\_full & 0.1510 & 0.0000 & 0.1510 \\
+flat\_demand & 60 & rmse\_vs\_full & 0.0134 & 0.0000 & 0.0134 \\
+full & 60 & rmse\_vs\_full & 0.0000 & 0.0000 & 0.0000 \\
+constant\_outflow & 80 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+flat\_demand & 80 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+full & 80 & capacity\_breaches & 0.0000 & 0.0000 & 0.0000 \\
+constant\_outflow & 80 & mean\_occupancy & 0.8091 & 0.0000 & 0.0081 \\
+flat\_demand & 80 & mean\_occupancy & 0.8000 & 0.0000 & -0.0010 \\
+full & 80 & mean\_occupancy & 0.8010 & 0.0000 & 0.0000 \\
+constant\_outflow & 80 & peak\_occupancy & 0.8330 & 0.0000 & 0.0079 \\
+flat\_demand & 80 & peak\_occupancy & 0.8000 & 0.0000 & -0.0251 \\
+full & 80 & peak\_occupancy & 0.8251 & 0.0000 & 0.0000 \\
+constant\_outflow & 80 & rmse\_vs\_full & 0.0089 & 0.0000 & 0.0089 \\
+flat\_demand & 80 & rmse\_vs\_full & 0.0134 & 0.0000 & 0.0134 \\
+full & 80 & rmse\_vs\_full & 0.0000 & 0.0000 & 0.0000 \\
+\hline
+\end{tabular}
+\caption{Healthcare occupancy ablations. RMSE is against the full-model occupancy trajectory.}
+\end{table}
+
+\begin{table}[t]
+\centering
+\footnotesize
+\begin{tabular}{lllrrr}
+\hline
+Variant & Scenario & Metric & Mean & Std & $\Delta$ full \\
+\hline
+admissions\_only & forecast & forecast\_mae & 4.0602 & 0.0000 & 0.0677 \\
+admissions\_plus\_flu & forecast & forecast\_mae & 3.9924 & 0.0000 & 0.0000 \\
+persistence & forecast & forecast\_mae & 5.3706 & 0.0000 & 1.3782 \\
+same\_hour\_previous\_day & forecast & forecast\_mae & 5.6189 & 0.0000 & 1.6264 \\
+admissions\_only & forecast & forecast\_r2 & 0.0590 & 0.0000 & -0.0271 \\
+admissions\_plus\_flu & forecast & forecast\_r2 & 0.0861 & 0.0000 & 0.0000 \\
+persistence & forecast & forecast\_r2 & -0.6776 & 0.0000 & -0.7636 \\
+same\_hour\_previous\_day & forecast & forecast\_r2 & -0.8328 & 0.0000 & -0.9189 \\
+admissions\_only & forecast & forecast\_rmse & 5.0296 & 0.0000 & 0.0729 \\
+admissions\_plus\_flu & forecast & forecast\_rmse & 4.9566 & 0.0000 & 0.0000 \\
+persistence & forecast & forecast\_rmse & 6.7153 & 0.0000 & 1.7587 \\
+same\_hour\_previous\_day & forecast & forecast\_rmse & 7.0192 & 0.0000 & 2.0625 \\
+\hline
+\end{tabular}
+\caption{Six-hour admissions forecast, including naive baselines.}
+\end{table}

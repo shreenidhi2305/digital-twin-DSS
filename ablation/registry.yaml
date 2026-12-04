@@ -1,0 +1,76 @@
+# One block per variant. Adding a variant is one list item.
+# Manufacturing features: full = 23 published inputs; signals = the 8 raw signals.
+# merge_minutes 0 disables 30-minute episode merging (each alarm row is its own episode).
+
+manufacturing:
+  - name: full
+    features: full
+    hidden_dim: 64
+    merge_minutes: 30
+    baseline: true
+    group: M0
+  - name: signals_only
+    features: signals
+    hidden_dim: 64
+    merge_minutes: 30
+    baseline: false
+    group: M1
+  - name: no_episode_merge
+    features: full
+    hidden_dim: 64
+    merge_minutes: 0
+    baseline: false
+    group: M2
+  - name: hidden_8
+    features: full
+    hidden_dim: 8
+    merge_minutes: 30
+    baseline: false
+    group: M3
+  - name: hidden_16
+    features: full
+    hidden_dim: 16
+    merge_minutes: 30
+    baseline: false
+    group: M3
+  - name: hidden_32
+    features: full
+    hidden_dim: 32
+    merge_minutes: 30
+    baseline: false
+    group: M3
+
+healthcare:
+  - name: full
+    outflow: occupancy_dependent
+    demand: hourly
+    baseline: true
+    group: H0
+  - name: constant_outflow
+    outflow: constant
+    demand: hourly
+    baseline: false
+    group: H1
+  - name: flat_demand
+    outflow: occupancy_dependent
+    demand: flat
+    baseline: false
+    group: H2
+
+forecast:
+  - name: admissions_plus_flu
+    kind: linear_flu
+    baseline: true
+    group: H3
+  - name: admissions_only
+    kind: linear_admissions
+    baseline: false
+    group: H3
+  - name: persistence
+    kind: persistence
+    baseline: false
+    group: H3
+  - name: same_hour_previous_day
+    kind: seasonal
+    baseline: false
+    group: H3
