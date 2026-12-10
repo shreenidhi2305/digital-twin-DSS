@@ -146,69 +146,37 @@ def run_manufacturing_twin(twin_dir, machine_id: str = "APU-01", n_readings: int
 # ---------------------------------------------------------------------------
 # Healthcare
 # ---------------------------------------------------------------------------
-def run_healthcare_twin(twin_dir, hospital_name: str = None) -> list:
+def run_healthcare_twin(twin_dir, hospital_name: str = None) -> dict:
     """
-    Runs twin_app's real pipeline: data_loader -> hospital_selector ->
-    hospital_profile -> demand_intensity -> digital_twin.run_simulation ->
-    metrics.summarize_scenario -> forecasting -> dss_interface.build_evidence.
-
-    Uses config.py's own default calibration (TARGET_STEADY_STATE_OCCUPANCY,
-    SYSTEM_ADJUSTMENT_TIME_CONSTANT_HOURS) and default facility, i.e. exactly
-    what app.py shows before anyone opens the Advanced/Research Settings
-    expander. Returns the native list of per-scenario evidence dicts
-    (LOW/BASE/HIGH) -- feed one scenario to evidence_schema.adapt_healthcare_evidence().
+    Middlesex Hospital weekly twin: validate the raw extract, rebuild the
+    modelling table, score the one-week occupied-bed forecast, and return
+    one evidence packet for adapt_healthcare_evidence().
     """
+    if hospital_name not in (None, "MIDDLESEX HOSPITAL", "Middlesex Hospital"):
+        raise ValueError(
+            "The healthcare twin is the Middlesex Hospital extract only, "
+            f"not {hospital_name!r}."
+        )
     twin_dir = Path(twin_dir)
-    required = ["config.py", "data_loader.py", "hospital_selector.py", "hospital_profile.py",
-                "demand_intensity.py", "digital_twin.py", "metrics.py", "forecasting.py",
-                "dss_interface.py", "data/PMC_Hospital_Infrastructure.csv", "data/dataset3.csv"]
+    required = [
+        "config.py", "preprocess.py", "data_loader.py", "forecasting.py", "dss_interface.py",
+        "data/middlesex_hospital_raw_215.csv",
+    ]
     missing = [f for f in required if not (twin_dir / f).exists()]
     if missing:
         raise FileNotFoundError(f"Healthcare twin directory {twin_dir} is missing: {missing}")
 
-    module_names = ["config", "data_loader", "hospital_selector", "hospital_profile",
-                     "demand_intensity", "digital_twin", "metrics", "forecasting", "dss_interface"]
+    module_names = ["config", "preprocess", "data_loader", "forecasting", "dss_interface"]
     with _isolated_path(twin_dir, module_names):
         for name in module_names:
             sys.modules.pop(name, None)
-        import config
         import data_loader
-        import hospital_selector
-        import hospital_profile
-        import demand_intensity
-        import digital_twin
-        import metrics
         import forecasting
         import dss_interface
 
-        pmc_df = data_loader.load_pmc_infrastructure()
-        ops_df_raw = data_loader.load_operational_stream()
-
-        name = hospital_name or config.DEFAULT_FACILITY
-        row = hospital_selector.get_facility(pmc_df, name)
-        profile = hospital_profile.build_profile(row)
-
-        target_occ = config.TARGET_STEADY_STATE_OCCUPANCY
-        time_constant = config.SYSTEM_ADJUSTMENT_TIME_CONSTANT_HOURS
-
-        demand_df = demand_intensity.compute_simulated_demand(
-            ops_df_raw, profile.total_beds, profile.monthly_footfall, target_occ, time_constant)
-
-        summaries = {}
-        for scenario_name, pct in config.SCENARIOS.items():
-            sim = digital_twin.run_simulation(
-                ops_df=demand_df, total_beds=profile.total_beds, doctors=profile.doctors,
-                nurses=profile.nurses, midwives=profile.midwives, initial_occupancy_pct=pct,
-                time_constant_hours=time_constant,
-            )
-            sim["hospital_name"] = profile.name
-            s = metrics.summarize_scenario(sim)
-            s["initial_occupancy"] = pct
-            s["scenario"] = scenario_name
-            summaries[scenario_name] = s
-
-        forecast_result = forecasting.run_forecasting(demand_df)
-        return dss_interface.build_evidence(profile, summaries, forecast_result)
+        frame = data_loader.load_modeling_frame()
+        study = forecasting.run_forecast_study(frame)
+        return dss_interface.build_evidence(frame, study)
 
 
 # ---------------------------------------------------------------------------

@@ -25,10 +25,8 @@ def tidy_frame(rows: list[dict]) -> pd.DataFrame:
 def baseline_variant(domain: str, metric: str) -> str | None:
     if domain == "manufacturing":
         return "full"
-    if domain == "healthcare" and metric.startswith("forecast_"):
-        return "admissions_plus_flu"
     if domain == "healthcare":
-        return "full"
+        return "A1"
     return None
 
 
@@ -71,7 +69,7 @@ def markdown_table(agg: pd.DataFrame, domain: str, metrics: list[str], scenarios
     if scenarios is not None:
         sub = sub[sub["scenario"].isin(scenarios)]
     sub = sub[sub["metric"].isin(metrics)]
-    lines = ["| Variant | Scenario | Metric | Mean | Std | Delta vs full |", "|---|---|---|---:|---:|---:|"]
+    lines = ["| Variant | Scenario | Metric | Mean | Std | Delta vs baseline |", "|---|---|---|---:|---:|---:|"]
     for row in sub.itertuples(index=False):
         lines.append(
             f"| {row.variant} | {row.scenario} | {row.metric} | {_fmt(row.mean)} | {_fmt(row.std)} | {_fmt(row.delta_vs_full)} |"
@@ -89,7 +87,7 @@ def latex_table(agg: pd.DataFrame, domain: str, metrics: list[str], scenarios: l
         r"\footnotesize",
         r"\begin{tabular}{lllrrr}",
         r"\hline",
-        r"Variant & Scenario & Metric & Mean & Std & $\Delta$ full \\",
+        r"Variant & Scenario & Metric & Mean & Std & $\Delta$ baseline \\",
         r"\hline",
     ]
     for row in sub.itertuples(index=False):

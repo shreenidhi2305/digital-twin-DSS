@@ -2,7 +2,7 @@
 
 ## Manufacturing
 
-| Variant | Scenario | Metric | Mean | Std | Delta vs full |
+| Variant | Scenario | Metric | Mean | Std | Delta vs baseline |
 |---|---|---|---:|---:|---:|
 | full | 0.5 | alarm_episodes | 16.2000 | 4.5497 | 0.0000 |
 | hidden_16 | 0.5 | alarm_episodes | 18.6000 | 14.0996 | 2.4000 |
@@ -161,63 +161,84 @@
 | no_episode_merge | none | pr_auc | 0.5411 | 0.2674 | 0.0000 |
 | signals_only | none | pr_auc | 0.4630 | 0.0104 | -0.0781 |
 
-## Healthcare occupancy
+## Healthcare occupied-bed forecast
 
-| Variant | Scenario | Metric | Mean | Std | Delta vs full |
+Deltas are against A1 on the same window. A negative MAE delta is a lower error. This is predictive contribution under the locked protocol, not a causal effect.
+
+| Variant | Scenario | Metric | Mean | Std | Delta vs baseline |
 |---|---|---|---:|---:|---:|
-| constant_outflow | 40 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| flat_demand | 40 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| full | 40 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| constant_outflow | 40 | mean_occupancy | 0.4091 | 0.0000 | -0.2937 |
-| flat_demand | 40 | mean_occupancy | 0.7019 | 0.0000 | -0.0010 |
-| full | 40 | mean_occupancy | 0.7028 | 0.0000 | 0.0000 |
-| constant_outflow | 40 | peak_occupancy | 0.4330 | 0.0000 | -0.3652 |
-| flat_demand | 40 | peak_occupancy | 0.7927 | 0.0000 | -0.0055 |
-| full | 40 | peak_occupancy | 0.7982 | 0.0000 | 0.0000 |
-| constant_outflow | 40 | rmse_vs_full | 0.3102 | 0.0000 | 0.3102 |
-| flat_demand | 40 | rmse_vs_full | 0.0134 | 0.0000 | 0.0134 |
-| full | 40 | rmse_vs_full | 0.0000 | 0.0000 | 0.0000 |
-| constant_outflow | 60 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| flat_demand | 60 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| full | 60 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| constant_outflow | 60 | mean_occupancy | 0.6091 | 0.0000 | -0.1428 |
-| flat_demand | 60 | mean_occupancy | 0.7509 | 0.0000 | -0.0010 |
-| full | 60 | mean_occupancy | 0.7519 | 0.0000 | 0.0000 |
-| constant_outflow | 60 | peak_occupancy | 0.6330 | 0.0000 | -0.1740 |
-| flat_demand | 60 | peak_occupancy | 0.7963 | 0.0000 | -0.0106 |
-| full | 60 | peak_occupancy | 0.8070 | 0.0000 | 0.0000 |
-| constant_outflow | 60 | rmse_vs_full | 0.1510 | 0.0000 | 0.1510 |
-| flat_demand | 60 | rmse_vs_full | 0.0134 | 0.0000 | 0.0134 |
-| full | 60 | rmse_vs_full | 0.0000 | 0.0000 | 0.0000 |
-| constant_outflow | 80 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| flat_demand | 80 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| full | 80 | capacity_breaches | 0.0000 | 0.0000 | 0.0000 |
-| constant_outflow | 80 | mean_occupancy | 0.8091 | 0.0000 | 0.0081 |
-| flat_demand | 80 | mean_occupancy | 0.8000 | 0.0000 | -0.0010 |
-| full | 80 | mean_occupancy | 0.8010 | 0.0000 | 0.0000 |
-| constant_outflow | 80 | peak_occupancy | 0.8330 | 0.0000 | 0.0079 |
-| flat_demand | 80 | peak_occupancy | 0.8000 | 0.0000 | -0.0251 |
-| full | 80 | peak_occupancy | 0.8251 | 0.0000 | 0.0000 |
-| constant_outflow | 80 | rmse_vs_full | 0.0089 | 0.0000 | 0.0089 |
-| flat_demand | 80 | rmse_vs_full | 0.0134 | 0.0000 | 0.0134 |
-| full | 80 | rmse_vs_full | 0.0000 | 0.0000 | 0.0000 |
-
-## Admissions forecast
-
-| Variant | Scenario | Metric | Mean | Std | Delta vs full |
-|---|---|---|---:|---:|---:|
-| admissions_only | forecast | forecast_mae | 4.0602 | 0.0000 | 0.0677 |
-| admissions_plus_flu | forecast | forecast_mae | 3.9924 | 0.0000 | 0.0000 |
-| persistence | forecast | forecast_mae | 5.3706 | 0.0000 | 1.3782 |
-| same_hour_previous_day | forecast | forecast_mae | 5.6189 | 0.0000 | 1.6264 |
-| admissions_only | forecast | forecast_r2 | 0.0590 | 0.0000 | -0.0271 |
-| admissions_plus_flu | forecast | forecast_r2 | 0.0861 | 0.0000 | 0.0000 |
-| persistence | forecast | forecast_r2 | -0.6776 | 0.0000 | -0.7636 |
-| same_hour_previous_day | forecast | forecast_r2 | -0.8328 | 0.0000 | -0.9189 |
-| admissions_only | forecast | forecast_rmse | 5.0296 | 0.0000 | 0.0729 |
-| admissions_plus_flu | forecast | forecast_rmse | 4.9566 | 0.0000 | 0.0000 |
-| persistence | forecast | forecast_rmse | 6.7153 | 0.0000 | 1.7587 |
-| same_hour_previous_day | forecast | forecast_rmse | 7.0192 | 0.0000 | 2.0625 |
+| A1 | adult_comparison | forecast_mae | 7.8346 | 0.0000 | 0.0000 |
+| A1_adult | adult_comparison | forecast_mae | 7.7873 | 0.0000 | -0.0473 |
+| A5 | adult_comparison | forecast_mae | 8.1185 | 0.0000 | 0.2839 |
+| A5_adult | adult_comparison | forecast_mae | 8.0708 | 0.0000 | 0.2363 |
+| A1 | adult_comparison | forecast_r2 | -0.0168 | 0.0000 | 0.0000 |
+| A1_adult | adult_comparison | forecast_r2 | 0.0069 | 0.0000 | 0.0238 |
+| A5 | adult_comparison | forecast_r2 | -0.0745 | 0.0000 | -0.0577 |
+| A5_adult | adult_comparison | forecast_r2 | -0.0664 | 0.0000 | -0.0496 |
+| A1 | adult_comparison | forecast_rmse | 10.2067 | 0.0000 | 0.0000 |
+| A1_adult | adult_comparison | forecast_rmse | 10.0866 | 0.0000 | -0.1201 |
+| A5 | adult_comparison | forecast_rmse | 10.4922 | 0.0000 | 0.2855 |
+| A5_adult | adult_comparison | forecast_rmse | 10.4527 | 0.0000 | 0.2459 |
+| A1 | adult_comparison | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A1_adult | adult_comparison | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A5 | adult_comparison | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A5_adult | adult_comparison | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A0 | late_pre | forecast_mae | 7.0744 | 0.0000 | 0.5376 |
+| A1 | late_pre | forecast_mae | 6.5368 | 0.0000 | 0.0000 |
+| A2 | late_pre | forecast_mae | 6.4519 | 0.0000 | -0.0849 |
+| A2_no_regime | late_pre | forecast_mae | 6.4519 | 0.0000 | -0.0849 |
+| A3 | late_pre | forecast_mae | 6.3123 | 0.0000 | -0.2245 |
+| A4 | late_pre | forecast_mae | 6.4061 | 0.0000 | -0.1306 |
+| A5 | late_pre | forecast_mae | 6.4061 | 0.0000 | -0.1306 |
+| A0 | late_pre | forecast_r2 | -0.0813 | 0.0000 | -0.1574 |
+| A1 | late_pre | forecast_r2 | 0.0761 | 0.0000 | 0.0000 |
+| A2 | late_pre | forecast_r2 | 0.1519 | 0.0000 | 0.0758 |
+| A2_no_regime | late_pre | forecast_r2 | 0.1519 | 0.0000 | 0.0758 |
+| A3 | late_pre | forecast_r2 | 0.1678 | 0.0000 | 0.0917 |
+| A4 | late_pre | forecast_r2 | 0.1614 | 0.0000 | 0.0852 |
+| A5 | late_pre | forecast_r2 | 0.1614 | 0.0000 | 0.0852 |
+| A0 | late_pre | forecast_rmse | 8.6968 | 0.0000 | 0.6580 |
+| A1 | late_pre | forecast_rmse | 8.0388 | 0.0000 | 0.0000 |
+| A2 | late_pre | forecast_rmse | 7.7020 | 0.0000 | -0.3368 |
+| A2_no_regime | late_pre | forecast_rmse | 7.7020 | 0.0000 | -0.3368 |
+| A3 | late_pre | forecast_rmse | 7.6296 | 0.0000 | -0.4092 |
+| A4 | late_pre | forecast_rmse | 7.6590 | 0.0000 | -0.3798 |
+| A5 | late_pre | forecast_rmse | 7.6590 | 0.0000 | -0.3798 |
+| A0 | late_pre | n_test | 39.0000 | 0.0000 | 0.0000 |
+| A1 | late_pre | n_test | 39.0000 | 0.0000 | 0.0000 |
+| A2 | late_pre | n_test | 39.0000 | 0.0000 | 0.0000 |
+| A2_no_regime | late_pre | n_test | 39.0000 | 0.0000 | 0.0000 |
+| A3 | late_pre | n_test | 39.0000 | 0.0000 | 0.0000 |
+| A4 | late_pre | n_test | 39.0000 | 0.0000 | 0.0000 |
+| A5 | late_pre | n_test | 39.0000 | 0.0000 | 0.0000 |
+| A0 | post_test | forecast_mae | 7.6655 | 0.0000 | -0.1691 |
+| A1 | post_test | forecast_mae | 7.8346 | 0.0000 | 0.0000 |
+| A2 | post_test | forecast_mae | 8.5169 | 0.0000 | 0.6823 |
+| A2_no_regime | post_test | forecast_mae | 8.6575 | 0.0000 | 0.8229 |
+| A3 | post_test | forecast_mae | 8.1975 | 0.0000 | 0.3629 |
+| A4 | post_test | forecast_mae | 8.1185 | 0.0000 | 0.2839 |
+| A5 | post_test | forecast_mae | 8.1185 | 0.0000 | 0.2839 |
+| A0 | post_test | forecast_r2 | -0.0126 | 0.0000 | 0.0042 |
+| A1 | post_test | forecast_r2 | -0.0168 | 0.0000 | 0.0000 |
+| A2 | post_test | forecast_r2 | -0.1158 | 0.0000 | -0.0990 |
+| A2_no_regime | post_test | forecast_r2 | -0.1795 | 0.0000 | -0.1626 |
+| A3 | post_test | forecast_r2 | -0.0883 | 0.0000 | -0.0715 |
+| A4 | post_test | forecast_r2 | -0.0745 | 0.0000 | -0.0577 |
+| A5 | post_test | forecast_r2 | -0.0745 | 0.0000 | -0.0577 |
+| A0 | post_test | forecast_rmse | 10.1854 | 0.0000 | -0.0213 |
+| A1 | post_test | forecast_rmse | 10.2067 | 0.0000 | 0.0000 |
+| A2 | post_test | forecast_rmse | 10.6920 | 0.0000 | 0.4852 |
+| A2_no_regime | post_test | forecast_rmse | 10.9926 | 0.0000 | 0.7859 |
+| A3 | post_test | forecast_rmse | 10.5594 | 0.0000 | 0.3527 |
+| A4 | post_test | forecast_rmse | 10.4922 | 0.0000 | 0.2855 |
+| A5 | post_test | forecast_rmse | 10.4922 | 0.0000 | 0.2855 |
+| A0 | post_test | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A1 | post_test | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A2 | post_test | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A2_no_regime | post_test | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A3 | post_test | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A4 | post_test | n_test | 29.0000 | 0.0000 | 0.0000 |
+| A5 | post_test | n_test | 29.0000 | 0.0000 | 0.0000 |
 
 ## Architecture capability matrix
 
@@ -230,10 +251,10 @@
 | manufacturing | reported-event detection | 0 | 1 |
 | manufacturing | episode-overlap precision | 0 | 1 |
 | manufacturing | false-alarm episodes per observed day | 0 | 1 |
-| healthcare | 6-hour admission forecast (MAE, R2) | 1 | 1 |
-| healthcare | occupancy trajectory | 0 | 1 |
-| healthcare | peak and mean occupancy | 0 | 1 |
-| healthcare | capacity breaches | 0 | 1 |
-| healthcare | what-if initial occupancy 40/60/80% | 0 | 1 |
-| healthcare | outflow-law comparison | 0 | 1 |
-| healthcare | hourly vs flat demand comparison | 0 | 1 |
+| healthcare | one-week occupied-bed forecast (MAE, R2) | 1 | 1 |
+| healthcare | reported occupied beds and staffed capacity | 0 | 1 |
+| healthcare | derived occupancy, labelled as derived | 0 | 1 |
+| healthcare | October 2023 capacity step shown without a cause | 0 | 1 |
+| healthcare | hypothetical capacity scenario | 0 | 1 |
+| healthcare | feature-group ablation on a shared chronological test | 0 | 1 |
+| healthcare | adult versus staffed target comparison | 0 | 1 |

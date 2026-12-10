@@ -6,10 +6,10 @@ manufacturing,30-minute alarm episodes,0,1
 manufacturing,reported-event detection,0,1
 manufacturing,episode-overlap precision,0,1
 manufacturing,false-alarm episodes per observed day,0,1
-healthcare,"6-hour admission forecast (MAE, R2)",1,1
-healthcare,occupancy trajectory,0,1
-healthcare,peak and mean occupancy,0,1
-healthcare,capacity breaches,0,1
-healthcare,what-if initial occupancy 40/60/80%,0,1
-healthcare,outflow-law comparison,0,1
-healthcare,hourly vs flat demand comparison,0,1
+healthcare,"one-week occupied-bed forecast (MAE, R2)",1,1
+healthcare,reported occupied beds and staffed capacity,0,1
+healthcare,"derived occupancy, labelled as derived",0,1
+healthcare,October 2023 capacity step shown without a cause,0,1
+healthcare,hypothetical capacity scenario,0,1
+healthcare,feature-group ablation on a shared chronological test,0,1
+healthcare,adult versus staffed target comparison,0,1

@@ -40,37 +40,34 @@ manufacturing:
     baseline: false
     group: M3
 
+# Middlesex one-week-ahead occupied-bed study. A1 is the baseline for deltas.
+# A4 and A5 are the same eligible feature set. Model family is chosen in code
+# on the pre-2023 selection window, not by this file.
 healthcare:
-  - name: full
-    outflow: occupancy_dependent
-    demand: hourly
+  - name: A0
+    group: persistence
+    baseline: false
+  - name: A1
+    group: target_history
     baseline: true
-    group: H0
-  - name: constant_outflow
-    outflow: constant
-    demand: hourly
+  - name: A2_no_regime
+    group: capacity
     baseline: false
-    group: H1
-  - name: flat_demand
-    outflow: occupancy_dependent
-    demand: flat
+  - name: A2
+    group: capacity_and_regime
     baseline: false
-    group: H2
-
-forecast:
-  - name: admissions_plus_flu
-    kind: linear_flu
-    baseline: true
-    group: H3
-  - name: admissions_only
-    kind: linear_admissions
+  - name: A3
+    group: icu
     baseline: false
-    group: H3
-  - name: persistence
-    kind: persistence
+  - name: A4
+    group: full
     baseline: false
-    group: H3
-  - name: same_hour_previous_day
-    kind: seasonal
+  - name: A5
+    group: full
     baseline: false
-    group: H3
+  - name: A1_adult
+    group: adult_target
+    baseline: false
+  - name: A5_adult
+    group: adult_target
+    baseline: false

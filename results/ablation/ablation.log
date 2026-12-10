@@ -1052,3 +1052,29 @@ false_alarm_episodes_per_day      2.0   1.891673      1.891673  0.000000
              events_detected      1.0   1.000000      1.000000  0.000000
              events_detected      2.0   2.000000      3.000000  1.000000
 2026-12-01 21:21:41,215 INFO finished domain=all in 53.5 min
+2026-12-10 17:20:17,325 INFO baseline reproduction (seed 42 full):
+                      metric scenario  published  rerun_seed42     delta
+                  best_epoch     none  24.000000     23.000000 -1.000000
+              best_val_recon     none   0.002035      0.002012 -0.000023
+                   threshold      0.5   0.031027      0.029995 -0.001032
+                val_episodes      0.5   6.000000      5.000000 -1.000000
+        val_rate_per_obs_day      0.5   0.207056      0.172547 -0.034509
+                   threshold      1.0   0.023753      0.026200  0.002447
+                val_episodes      1.0  28.000000     26.000000 -2.000000
+        val_rate_per_obs_day      1.0   0.966261      0.897242 -0.069019
+                   threshold      2.0   0.004675      0.005273  0.000599
+                val_episodes      2.0  48.000000     54.000000  6.000000
+        val_rate_per_obs_day      2.0   1.656447      1.863503  0.207056
+        false_alarm_episodes      0.5  17.000000     15.000000 -2.000000
+false_alarm_episodes_per_day      0.5   0.239988      0.211754 -0.028234
+   episode_overlap_precision      0.5   0.484848      0.166667 -0.318182
+        false_alarm_episodes      1.0  19.000000     15.000000 -4.000000
+false_alarm_episodes_per_day      1.0   0.268222      0.211754 -0.056468
+   episode_overlap_precision      1.0   0.173913      0.210526  0.036613
+        false_alarm_episodes      2.0 134.000000    134.000000  0.000000
+false_alarm_episodes_per_day      2.0   1.891673      1.891673  0.000000
+   episode_overlap_precision      2.0   0.028986      0.035971  0.006986
+             events_detected      0.5   1.000000      1.000000  0.000000
+             events_detected      1.0   1.000000      1.000000  0.000000
+             events_detected      2.0   2.000000      3.000000  1.000000
+2026-12-10 17:20:17,328 INFO finished domain=healthcare in 0.8 min

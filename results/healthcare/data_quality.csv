@@ -1,0 +1,9 @@
+field,reported_weeks,missing_or_suppressed_weeks,suppressed_weeks,blank_weeks
+inpatient_beds_7_day_avg,212,3,0,3
+inpatient_beds_used_7_day_avg,212,3,0,3
+all_adult_hospital_inpatient_beds_7_day_avg,198,17,0,17
+all_adult_hospital_inpatient_bed_occupied_7_day_avg,198,17,0,17
+total_icu_beds_7_day_avg,215,0,0,0
+icu_beds_used_7_day_avg,198,17,0,17
+previous_day_admission_adult_covid_confirmed_7_day_sum,186,29,12,17
+previous_day_total_ed_visits_7_day_sum,198,17,0,17

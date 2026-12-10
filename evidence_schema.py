@@ -46,7 +46,7 @@ DataFrame / feed to a template):
 
 {
     "domain":            "manufacturing" | "healthcare" | "business",
-    "entity":            str   -- e.g. "APU-01", "Kamla Nehru Hospital", "retail_network"
+    "entity":            str   -- e.g. "APU-01", "MIDDLESEX HOSPITAL", "retail_network"
     "generated_at":      ISO-8601 str
     "status":            "Healthy" | "Warning" | "Critical"   -- 3-tier, common across domains
     "operational_score":  float 0-100, higher = healthier      -- DSS-derived if the twin
@@ -199,101 +199,56 @@ def adapt_manufacturing_evidence(evidence: dict) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# Healthcare — from twin_app/dss_interface.py: build_evidence(profile, summaries, forecast)
+# Healthcare — Middlesex Hospital weekly extract.
 #
-# Native shape: a LIST of one dict per scenario (LOW/BASE/HIGH/...), each with
-# peak/mean occupancy, breach stats, staff pressure, risk_distribution, etc.
-# No composite score is computed upstream — deliberately (see its README).
-#
-# This adapter picks one scenario (default "BASE") to represent current
-# operating conditions and *derives* a score here, transparently, from the
-# same RISK_THRESHOLDS-style signals the twin already exposes
-# (breach_percentage + mean_staff_pressure + HIGH-risk share) — so
-# score_provenance = "dss_derived", not attributed to the twin.
+# The twin reports observed bed counts, a derived occupancy percentage, and
+# a one-week forecast error. It does not report staffing. The 0–100 score is
+# computed here from derived occupancy on an assumed scale (see
+# healthcare_twin/dss_interface.py) and is labelled DSS-derived.
 # ---------------------------------------------------------------------------
-def adapt_healthcare_evidence(evidence_list: list, scenario: str = "BASE") -> dict:
-    if not evidence_list:
-        raise ValueError("Empty healthcare evidence list")
+def adapt_healthcare_evidence(evidence: dict, scenario: str | None = None) -> dict:
+    del scenario  # retained so older callers fail loudly only on a wrong shape
+    if isinstance(evidence, list):
+        if len(evidence) != 1:
+            raise ValueError("Healthcare evidence must be one Middlesex packet, not a scenario list")
+        evidence = evidence[0]
+    if not isinstance(evidence, dict):
+        raise ValueError("Healthcare evidence must be a dict")
 
-    match = [e for e in evidence_list if e["scenario"] == scenario]
-    if not match:
-        available = [e["scenario"] for e in evidence_list]
-        raise ValueError(f"Scenario {scenario!r} not found; available: {available}")
-    e = match[0]
+    status = evidence.get("status_hint", "Warning")
+    score = evidence.get("operational_score_input")
+    key_metrics = {
+        "forecast_horizon_weeks": evidence.get("forecast_horizon_weeks"),
+    }
+    provenance = {
+        "forecast_horizon_weeks": "ASSUMED",
+    }
 
-    breach_pct = e["breach_percentage"]          # 0-100
-    staff_pressure = e["staff_pressure"]           # patients per staff member
-    risk_dist = e.get("risk_distribution_pct", {})
-    high_share = risk_dist.get("HIGH", 0.0)        # 0-100
+    def add(name, value, tag):
+        if value is None:
+            return
+        key_metrics[name] = round(float(value), 3)
+        provenance[name] = tag
 
-    # DSS-derived score: starts at 100, penalized by capacity breaches (worst),
-    # time spent in HIGH operational risk, and staff pressure. Weights are a
-    # first pass — document/tune them the same way the retail twin documents
-    # its own business_health_score() weights.
-    operational_score = (
-        100.0
-        - 0.6 * breach_pct
-        - 0.3 * high_share
-        - 5.0 * max(staff_pressure - 4.0, 0.0)   # penalize only above a mild baseline load
-    )
-    operational_score = max(0.0, min(100.0, operational_score))
-
-    if breach_pct > 5 or high_share > 25:
-        status = "Critical"
-    elif breach_pct > 0 or high_share > 10:
-        status = "Warning"
-    else:
-        status = "Healthy"
-
-    risk_flags = []
-    if breach_pct > 0:
-        risk_flags.append(f"Capacity breached {breach_pct:.1f}% of simulated hours "
-                           f"(longest run {e['longest_breach']}h)")
-    if high_share > 10:
-        risk_flags.append(f"{high_share:.1f}% of time in HIGH operational risk")
-    if staff_pressure > 4.0:
-        risk_flags.append(f"Staff pressure elevated ({staff_pressure:.2f} patients/staff)")
-
-    recommendation = (
-        "Escalate: review surge staffing and diversion protocols"
-        if status == "Critical"
-        else "Monitor: no immediate capacity action required"
-        if status == "Healthy"
-        else "Watch closely: consider proactive staffing adjustment"
-    )
+    add("occupied_staffed_beds", evidence.get("occupied_staffed_beds"), "OBSERVED")
+    add("reported_staffed_capacity", evidence.get("reported_staffed_capacity"), "OBSERVED")
+    add("derived_occupancy_pct", evidence.get("derived_occupancy_pct"), "CALIBRATED")
+    add("forecast_mae_beds", evidence.get("forecast_mae_beds"), "PREDICTED")
 
     return _standard(
         domain="healthcare",
-        entity=e.get("twin_entity", "unknown_hospital"),
+        entity=evidence.get("twin_entity", "MIDDLESEX HOSPITAL"),
         status=status,
-        operational_score=operational_score,
-        score_provenance="dss_derived",
-        risk_flags=risk_flags,
-        recommendation=recommendation,
-        key_metrics={
-            "scenario": e["scenario"],
-            "peak_occupancy": e["peak_occupancy"],
-            "mean_occupancy": e["mean_occupancy"],
-            "breach_percentage": breach_pct,
-            "staff_pressure": staff_pressure,
-            "forecast_mae": e.get("forecast_mae"),
-        },
-        provenance={
-            # which fixed preset (LOW/BASE/HIGH) this record is for — ASSUMED,
-            # per the healthcare twin's own README: a starting condition the
-            # author chose, not an observed occupancy
-            "scenario": "ASSUMED",
-            # occupancy trajectory + everything derived from it: produced by
-            # running digital_twin.run_simulation() forward, doesn't exist in
-            # source data
-            "peak_occupancy": "SIMULATED",
-            "mean_occupancy": "SIMULATED",
-            "breach_percentage": "SIMULATED",
-            "staff_pressure": "SIMULATED",
-            # forecasting.py's LinearRegression MAE on held-out data
-            "forecast_mae": "PREDICTED",
-        },
-        raw_evidence=e,
+        operational_score=score,
+        score_provenance="dss_derived" if score is not None else "unavailable",
+        risk_flags=list(evidence.get("risk_flags") or []),
+        recommendation=evidence.get(
+            "recommendation",
+            "Historical Middlesex Hospital extract. Not a live monitor and not a staffing instruction.",
+        ),
+        key_metrics=key_metrics,
+        provenance=provenance,
+        raw_evidence=evidence,
     )
 
 
