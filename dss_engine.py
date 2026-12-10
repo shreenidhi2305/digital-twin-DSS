@@ -119,6 +119,19 @@ class ReadinessResult:
     })
 
 
+def _detection_note(twin_evidence: dict):
+    metrics = twin_evidence.get("key_metrics") or {}
+    in_window = metrics.get("events_in_window")
+    caught = metrics.get("events_caught")
+    if not in_window:
+        return None
+    return (
+        "The twin score grades detection, not how anomalous the machine looks. "
+        f"Reported failures in this replay: {in_window}. "
+        f"Alarm episodes overlapped: {caught}."
+    )
+
+
 def compute_readiness_index(nlp_evidence: NLPEvidence, twin_evidence: dict) -> ReadinessResult:
     """
     Fuses one sector's NLP macro signal with its twin's live operational
@@ -136,9 +149,10 @@ def compute_readiness_index(nlp_evidence: NLPEvidence, twin_evidence: dict) -> R
     # NLP macro signal: rescale overall_sentiment from [-1, 1] to [0, 100]
     nlp_component = 50.0 + 50.0 * nlp_evidence.overall_sentiment
 
-    # Twin operational signal: 0-100 when that twin actually computes one.
-    # Manufacturing does not. Its anomaly alarm is not rescaled into a
-    # substitute health percentage (see adapt_manufacturing_evidence).
+    # Twin operational signal, 0–100. For manufacturing this is the share of
+    # reported failures in the replay that an alarm episode overlaps
+    # (see adapt_manufacturing_evidence). It stays empty only when the replay
+    # contains no reported failure to grade.
     twin_component = twin_evidence["operational_score"]
 
     if twin_component is None:
@@ -158,8 +172,8 @@ def compute_readiness_index(nlp_evidence: NLPEvidence, twin_evidence: dict) -> R
     if twin_component is None:
         explanation.append(
             f"Live twin status is '{twin_evidence['status']}'. "
-            "This twin has no 0–100 operational health score, so it is not "
-            "given the 65% fusion weight. The readiness index is the "
+            "This replay contains no reported failure to grade, so the twin "
+            "is not given the 65% fusion weight. The readiness index is the "
             "literature/news component only."
         )
     else:
@@ -167,6 +181,9 @@ def compute_readiness_index(nlp_evidence: NLPEvidence, twin_evidence: dict) -> R
             f"Live twin status is '{twin_evidence['status']}' "
             f"(operational score {twin_component:.1f}/100, {twin_evidence['score_provenance']})."
         )
+    detection_note = _detection_note(twin_evidence)
+    if detection_note:
+        explanation.append(detection_note)
     if twin_evidence["risk_flags"]:
         explanation.append("Twin flags: " + "; ".join(twin_evidence["risk_flags"]))
     sentiment_word = (

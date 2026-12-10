@@ -28,6 +28,8 @@ import sys
 from contextlib import contextmanager
 from pathlib import Path
 
+import pandas as pd
+
 
 @contextmanager
 def _isolated_path(twin_dir: Path, module_names):
@@ -46,6 +48,39 @@ def _isolated_path(twin_dir: Path, module_names):
             sys.path.remove(twin_dir)
         for name in module_names:
             sys.modules.pop(name, None)
+
+
+# Reported test failures from the MetroPT-3 study. Labels, not model inputs.
+# E1 is day-level and sits in validation, so it is not part of this grade.
+_REPORTED_TEST_EVENTS = (
+    ("E2", "2020-05-29 23:30:00", "2020-05-30 06:00:59"),
+    ("E3", "2020-06-05 10:00:00", "2020-06-07 14:30:59"),
+    ("E4", "2020-07-15 14:30:00", "2020-07-15 19:00:59"),
+)
+
+
+def _reported_event_detection(episodes, window_start, window_end) -> dict:
+    """Which reported failures in the replay an alarm episode actually overlaps."""
+    start = pd.Timestamp(window_start)
+    end = pd.Timestamp(window_end)
+    in_window = []
+    caught = []
+    for event_id, event_start, event_end in _REPORTED_TEST_EVENTS:
+        event_start = pd.Timestamp(event_start)
+        event_end = pd.Timestamp(event_end)
+        if event_start > end or start > event_end:
+            continue
+        in_window.append(event_id)
+        for episode in episodes:
+            if pd.Timestamp(episode["start"]) <= event_end and event_start <= pd.Timestamp(episode["end"]):
+                caught.append(event_id)
+                break
+    return {
+        "events_in_window": len(in_window),
+        "events_caught": len(caught),
+        "event_ids_in_window": in_window,
+        "event_ids_caught": caught,
+    }
 
 
 # ---------------------------------------------------------------------------
@@ -100,6 +135,11 @@ def run_manufacturing_twin(twin_dir, machine_id: str = "APU-01", n_readings: int
                 "Manufacturing replay produced no scored bins. "
                 "The CSV window may be empty or shorter than one 10 s sample."
             )
+        packet["reported_event_detection"] = _reported_event_detection(
+            machine_twin.episodes,
+            raw["timestamp"].iloc[0],
+            raw["timestamp"].iloc[-1],
+        )
         return packet
 
 
