@@ -19,13 +19,13 @@ MANUFACTURING_CAPABILITIES = (
 )
 
 HEALTHCARE_CAPABILITIES = (
-    ("6-hour admission forecast (MAE, R2)", True, True),
-    ("occupancy trajectory", False, True),
-    ("peak and mean occupancy", False, True),
-    ("capacity breaches", False, True),
-    ("what-if initial occupancy 40/60/80%", False, True),
-    ("outflow-law comparison", False, True),
-    ("hourly vs flat demand comparison", False, True),
+    ("one-week occupied-bed forecast (MAE, R2)", True, True),
+    ("reported occupied beds and staffed capacity", False, True),
+    ("derived occupancy, labelled as derived", False, True),
+    ("October 2023 capacity step shown without a cause", False, True),
+    ("hypothetical capacity scenario", False, True),
+    ("feature-group ablation on a shared chronological test", False, True),
+    ("adult versus staffed target comparison", False, True),
 )
 
 
@@ -57,7 +57,6 @@ def numeric_rows(tidy: list[dict]) -> list[dict]:
         "alarm_episodes", "raw_alarm_rows",
     }
     forecast = {"forecast_mae", "forecast_r2"}
-    state = {"peak_occupancy", "mean_occupancy", "capacity_breaches", "rmse_vs_full"}
     rows = []
     for row in tidy:
         if row["domain"] == "manufacturing" and row["variant"] == "full":
@@ -66,9 +65,10 @@ def numeric_rows(tidy: list[dict]) -> list[dict]:
                     rows.append({**row, "domain": "architecture", "variant": f"manufacturing_{mode}"})
             elif row["metric"] in episode:
                 rows.append({**row, "domain": "architecture", "variant": "manufacturing_full_twin"})
-        elif row["domain"] == "healthcare" and row["variant"] == "admissions_plus_flu" and row["metric"] in forecast:
-            for mode in ("model_only", "full_twin"):
-                rows.append({**row, "domain": "architecture", "variant": f"healthcare_{mode}"})
-        elif row["domain"] == "healthcare" and row["variant"] == "full" and row["metric"] in state:
-            rows.append({**row, "domain": "architecture", "variant": "healthcare_full_twin"})
+        elif row["domain"] == "healthcare" and row["scenario"] == "post_test" and row["metric"] in forecast:
+            if row["variant"] == "A1":
+                for mode in ("model_only", "full_twin"):
+                    rows.append({**row, "domain": "architecture", "variant": f"healthcare_{mode}"})
+            elif row["variant"] == "A5":
+                rows.append({**row, "domain": "architecture", "variant": "healthcare_full_twin_state"})
     return rows

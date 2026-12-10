@@ -1,26 +1,10 @@
-"""
-app.py
-=======
-Healthcare Digital Twin — Streamlit front-end.
+"""Middlesex Hospital weekly digital twin. Historical HHS data through 2024-04-21."""
 
-Wraps the existing simulation backend (config / data_loader /
-hospital_selector / hospital_profile / demand_intensity / digital_twin /
-metrics / forecasting / dss_interface) in a decision-support-style
-dashboard. Core calibration parameters are kept out of the main UI (see
-Advanced / Research Settings) so normal users cannot accidentally change
-the twin's underlying assumptions.
-
-This is "a lightweight simulation-based Digital Twin prototype for
-hospital operational capacity and scenario analysis." It does NOT claim
-real-time synchronization, live hospital monitoring, actual Kamla Nehru
-occupancy prediction, or any clinical decision-making / diagnosis role.
-dataset3 is an external operational stream supplying a temporal pattern
-only -- it does not belong to any specific PMC facility. Simulated values
-are clearly distinguished from observed data throughout.
-"""
+from __future__ import annotations
 
 import json
 import sys
+import time
 from pathlib import Path
 
 import pandas as pd
@@ -33,557 +17,313 @@ if str(ROOT) not in sys.path:
 import ui_theme
 
 import config
-import data_connector
 import data_loader
-import demand_intensity
-import digital_twin
 import dss_interface
 import forecasting
-import hospital_profile
-import hospital_selector
-import metrics
 
-# ---------------------------------------------------------------------------
-# Page setup + look & feel (white / blue)
-# ---------------------------------------------------------------------------
 st.set_page_config(
-    page_title="Healthcare Digital Twin",
-    page_icon="\U0001F3E5",
+    page_title="Middlesex Hospital twin",
+    page_icon=":material/local_hospital:",
     layout="wide",
     initial_sidebar_state="expanded",
 )
-
-SCENARIO_COLORS = {"LOW": ui_theme.GOOD, "BASE": ui_theme.NAVY, "HIGH": ui_theme.BAD}
-SCENARIO_LABELS = {"LOW": "Low-load", "BASE": "Baseline", "HIGH": "High-load"}
-PLOTLY_TEMPLATE = "plotly_white"
-PLOT_BG = ui_theme.PANEL
-
 ui_theme.inject()
 
 
-# ---------------------------------------------------------------------------
-# Cached data / pipeline stages
-# ---------------------------------------------------------------------------
 @st.cache_data(show_spinner=False)
-def get_raw_data():
-    pmc_df = data_loader.load_pmc_infrastructure()
-    ops_df = data_loader.load_operational_stream()
-    return pmc_df, ops_df
+def load_frame() -> pd.DataFrame:
+    return data_loader.load_modeling_frame()
 
 
 @st.cache_data(show_spinner=False)
-def get_selectable_hospitals(pmc_df: pd.DataFrame) -> pd.DataFrame:
-    return hospital_selector.get_selectable_hospitals(pmc_df)
+def load_study(frame: pd.DataFrame) -> dict:
+    return forecasting.run_forecast_study(frame)
 
 
-@st.cache_data(show_spinner=False)
-def get_profile(pmc_df: pd.DataFrame, name: str):
-    row = hospital_selector.get_facility(pmc_df, name)
-    return hospital_profile.build_profile(row)
+def beds(value) -> str:
+    if value is None or pd.isna(value):
+        return "Not reported"
+    return f"{float(value):.1f}"
 
 
-@st.cache_data(show_spinner=False)
-def get_demand(ops_df: pd.DataFrame, total_beds: int, monthly_footfall: float,
-                target_occ: float, time_constant: float) -> pd.DataFrame:
-    return demand_intensity.compute_simulated_demand(
-        ops_df, total_beds, monthly_footfall, target_occ, time_constant)
+def percent(value) -> str:
+    if value is None or pd.isna(value):
+        return "Not reported"
+    return f"{float(value):.1f}%"
 
 
-@st.cache_data(show_spinner=False)
-def run_scenarios(demand_df: pd.DataFrame, total_beds: int, doctors: int,
-                   nurses: int, midwives: int, time_constant: float,
-                   scenarios: dict, hospital_name: str):
-    """Run the fixed LOW/BASE/HIGH presets. ASSUMED starting conditions,
-    not observed hospital occupancies."""
-    trajectories, summaries = {}, {}
-    for name, pct in scenarios.items():
-        sim = digital_twin.run_simulation(
-            ops_df=demand_df, total_beds=total_beds, doctors=doctors,
-            nurses=nurses, midwives=midwives, initial_occupancy_pct=pct,
-            time_constant_hours=time_constant,
-        )
-        sim["hospital_name"] = hospital_name
-        trajectories[name] = sim
-        summaries[name] = metrics.summarize_scenario(sim)
-        summaries[name]["initial_occupancy"] = pct
-        summaries[name]["scenario"] = name
-    return trajectories, summaries
+def show(fig, alt: str, height: int = 420) -> None:
+    ui_theme.style_plotly(fig, height=height, time_axis=True)
+    try:
+        st.plotly_chart(fig, alt=alt, width="stretch", theme=None)
+    except TypeError:
+        st.plotly_chart(fig, width="stretch", theme=None)
 
 
-@st.cache_data(show_spinner=False)
-def run_forecast(demand_df: pd.DataFrame):
-    return forecasting.run_forecasting(demand_df)
+def show_table(frame: pd.DataFrame) -> None:
+    try:
+        st.dataframe(frame, width="stretch", hide_index=True)
+    except TypeError:
+        st.dataframe(frame, use_container_width=True, hide_index=True)
 
 
-@st.cache_data(show_spinner=False)
-def run_sensitivity_sweep(ops_df: pd.DataFrame, total_beds: int, doctors: int,
-                           nurses: int, midwives: int, monthly_footfall: float,
-                           target_occ: float, tc_values: list):
-    """
-    Re-runs the BASELINE (60% start) scenario across a grid of system
-    adjustment time constants, holding target occupancy fixed. Answers
-    "how sensitive is breach behaviour to this ASSUMED parameter" with
-    actual re-simulated evidence rather than a single fixed run —
-    the sensitivity analysis flagged as appropriate for this parameter.
-    """
-    rows = []
-    for tc in tc_values:
-        ddf = demand_intensity.compute_simulated_demand(
-            ops_df, total_beds, monthly_footfall, target_occ, tc)
-        sim = digital_twin.run_simulation(
-            ddf, total_beds, doctors, nurses, midwives,
-            initial_occupancy_pct=config.SCENARIOS["BASE"], time_constant_hours=tc)
-        rows.append({
-            "time_constant": tc,
-            "breach_pct": float(sim["capacity_breach"].mean() * 100),
-            "peak_occupancy_pct": float(sim["occupancy_rate"].max() * 100),
-        })
-    return pd.DataFrame(rows)
+frame = load_frame()
+summary = data_loader.audit_summary(frame)
+weeks = len(frame)
+if "hc_replay_index" not in st.session_state:
+    st.session_state.hc_replay_index = 0
+if "hc_replay_playing" not in st.session_state:
+    st.session_state.hc_replay_playing = True
+cursor_index = int(st.session_state.hc_replay_index) % weeks
+cursor = frame.iloc[cursor_index]
 
-
-# Adaptive tick labels: shows hours when zoomed into a day, dates when
-# zoomed into weeks/months, month/year when fully zoomed out. Lets the
-# same chart answer both "what's the overall pattern" and "what happened
-# at 3am on March 4th" without a separate view.
-TICKFORMATSTOPS = [
-    dict(dtickrange=[None, 3 * 3600 * 1000], value="%H:%M"),
-    dict(dtickrange=[3 * 3600 * 1000, 24 * 3600 * 1000], value="%H:%M\n%b %d"),
-    dict(dtickrange=[24 * 3600 * 1000, 7 * 24 * 3600 * 1000], value="%b %d"),
-    dict(dtickrange=[7 * 24 * 3600 * 1000, "M1"], value="%b %d"),
-    dict(dtickrange=["M1", "M12"], value="%b %Y"),
-    dict(dtickrange=["M12", None], value="%Y"),
-]
-
-RANGE_SELECTOR = dict(
-    buttons=[
-        dict(count=24, label="24h", step="hour", stepmode="backward"),
-        dict(count=7, label="7d", step="day", stepmode="backward"),
-        dict(count=30, label="30d", step="day", stepmode="backward"),
-        dict(count=3, label="3m", step="month", stepmode="backward"),
-        dict(step="all", label="All"),
-    ],
-    bgcolor=ui_theme.PANEL,
-    activecolor=ui_theme.ACCENT_SOFT,
-    bordercolor=ui_theme.LINE,
-    borderwidth=1,
-    font=dict(color=ui_theme.INK, size=11),
-    y=1.12,
+st.title("Middlesex Hospital")
+st.caption(
+    "Weekly HHS hospital report for Middlesex Hospital, Middletown, Connecticut. "
+    f"Collection weeks {summary['start']} through {summary['end']}. "
+    "The charts below replay those weeks in order. This is not a live hospital connection."
 )
 
+play_col, restart_col = st.columns(2)
+if play_col.button("Pause replay" if st.session_state.hc_replay_playing else "Play replay"):
+    st.session_state.hc_replay_playing = not st.session_state.hc_replay_playing
+if restart_col.button("Restart replay"):
+    st.session_state.hc_replay_index = 0
+    st.session_state.hc_replay_playing = True
+    cursor_index = 0
+    cursor = frame.iloc[0]
 
-def styled_fig_layout(fig, height, time_axis=False):
-    """Apply the shared light theme, then healthcare time-axis extras."""
-    ui_theme.style_plotly(fig, height=height, time_axis=time_axis)
-    if time_axis:
-        fig.update_xaxes(
-            tickformatstops=TICKFORMATSTOPS,
-            hoverformat="%b %d, %Y %H:%M",
-            rangeselector=RANGE_SELECTOR,
-            rangeslider=dict(visible=True, thickness=0.06,
-                               bgcolor=ui_theme.BG, bordercolor=ui_theme.LINE),
-        )
-        fig.update_layout(margin=dict(l=16, r=16, t=48, b=16))
-    return fig
-
-
-def render_chart(fig, height, time_axis=False):
-    """Single entry point for displaying a chart. Passes theme=None so
-    Streamlit does NOT re-theme the figure on top of our own explicit
-    light styling above (that re-theming is what caused light-on-light
-    text when the app's Streamlit theme was dark)."""
-    styled_fig_layout(fig, height, time_axis=time_axis)
-    st.plotly_chart(fig, width="stretch", theme=None)
-
-
-# ---------------------------------------------------------------------------
-# Sidebar controls — kept to decision-support-relevant choices only
-# ---------------------------------------------------------------------------
-pmc_df, ops_df_raw = get_raw_data()
-selectable_df = get_selectable_hospitals(pmc_df)
-hospital_names = sorted(selectable_df["Facility Name"].str.strip().unique().tolist())
-default_index = (
-    hospital_names.index(config.DEFAULT_FACILITY)
-    if config.DEFAULT_FACILITY in hospital_names else 0
-)
-
-with st.sidebar:
-    st.markdown('<div class="eyebrow">Decision Support Console</div>', unsafe_allow_html=True)
-    st.title("Healthcare Twin")
-    st.caption(
-        f"{len(selectable_df)} of {len(pmc_df)} PMC facilities are selectable "
-        "(public, complete staffing data, beds > 0)."
-    )
-
-    hospital_name = st.selectbox("Facility", hospital_names, index=default_index)
-
-    st.markdown("---")
-    st.markdown("**Scenario**")
-    scenario_options = ["Compare All Scenarios"] + [
-        f"{SCENARIO_LABELS[k]} ({int(config.SCENARIOS[k]*100)}%)" for k in ["LOW", "BASE", "HIGH"]
-    ]
-    scenario_choice = st.radio(
-        "Starting-occupancy scenario", scenario_options, index=0,
-        label_visibility="collapsed",
-        help="Fixed presets — ASSUMED starting conditions for the simulation, "
-             "not observed hospital occupancies.",
-    )
-    compare_all = scenario_choice == "Compare All Scenarios"
-    if not compare_all:
-        selected_key = ["LOW", "BASE", "HIGH"][scenario_options.index(scenario_choice) - 1]
-
-    st.markdown("---")
-    with st.expander("Advanced / Research Settings"):
-        st.caption(
-            "Model calibration parameters — for sensitivity analysis. "
-            "Changing these alters the twin's core assumptions; not intended "
-            "for normal decision-support use."
-        )
-        target_occ = st.slider(
-            "Target steady-state occupancy", min_value=0.5, max_value=1.2,
-            value=float(config.TARGET_STEADY_STATE_OCCUPANCY), step=0.05,
-            help="Literature-informed modelling baseline (default 0.80), NOT "
-                 "an observed occupancy rate and NOT a universal optimum. "
-                 "100% remains the physical bed-capacity limit.",
-        )
-        time_constant = st.slider(
-            "System adjustment time constant (hours)", min_value=500, max_value=5000,
-            value=int(config.SYSTEM_ADJUSTMENT_TIME_CONSTANT_HOURS), step=100,
-            help="ASSUMED/CALIBRATED occupancy-dependent turnover timescale — "
-                 "aggregates discharge throughput, transfers, and elective "
-                 "deferral. NOT a clinical length-of-stay, and NOT observed "
-                 "at this or any facility.",
-        )
-
-    st.markdown("---")
-    connector = data_connector.get_default_connector()
-    st.caption(
-        f"**Data connector:** {connector.source_type}. Architected as a "
-        "swappable interface (`data_connector.py`) — batch replay is used "
-        "here because no live hospital feed is available for this project."
-    )
-    st.caption(
-        "A lightweight simulation-based Digital Twin prototype for hospital "
-        "operational capacity and scenario analysis — part of an AI-based "
-        "DSS for Digital Twin-driven digital transformation. No real-time "
-        "monitoring, no clinical claims."
-    )
-
-
-# ---------------------------------------------------------------------------
-# Pipeline run
-# ---------------------------------------------------------------------------
-profile = get_profile(pmc_df, hospital_name)
-demand_df = get_demand(ops_df_raw, profile.total_beds, profile.monthly_footfall,
-                        target_occ, time_constant)
-trajectories, summaries = run_scenarios(
-    demand_df, profile.total_beds, profile.doctors, profile.nurses,
-    profile.midwives, time_constant, config.SCENARIOS, profile.name)
-forecast_result = run_forecast(demand_df)
-evidence = dss_interface.build_evidence(profile, summaries, forecast_result)
-
-rate = demand_df["hospital_baseline_admission_rate"].iloc[0]
-implied_frac = demand_intensity.implied_admission_fraction_of_footfall(
-    rate, profile.monthly_footfall)
-
-WARN_THRESHOLD = config.RISK_THRESHOLDS["occupancy_high"] * 100
-
-
-# ---------------------------------------------------------------------------
-# Header
-# ---------------------------------------------------------------------------
-st.markdown('<div class="eyebrow">FYP · AI-Based DSS for Digital Twin-Driven Transformation</div>',
-            unsafe_allow_html=True)
-st.title(f"{profile.name} — Digital Twin")
-st.markdown(
-    '<div class="disclaimer">'
-    "Lightweight simulation-based Digital Twin prototype for hospital operational capacity "
-    "and scenario analysis. Occupancy is <b>simulated</b> — a leaky-bucket model driven by an "
-    "external hourly demand pattern (dataset3, which is not this hospital's own history), "
-    "scaled to this facility's bed count. Not real-time monitoring, not an observed occupancy "
-    "value, and not a clinical decision-making or diagnostic tool."
-    "</div>", unsafe_allow_html=True,
-)
-
-st.markdown(
-    '<div class="legend-row">'
-    '<div class="legend-chip legend-observed"><b>Observed</b>PMC beds, staff, ambulances, '
-    'monthly footfall; dataset3 raw variables.</div>'
-    '<div class="legend-chip legend-assumed"><b>Assumed</b>40/60/80% scenario starting '
-    'occupancies; target occupancy &amp; turnover timescale.</div>'
-    '<div class="legend-chip legend-derived"><b>Calibrated / Derived</b>Baseline demand, '
-    'demand intensity, admission-rate calibration.</div>'
-    '<div class="legend-chip legend-simulated"><b>Simulated</b>Occupied beds, occupancy '
-    'rate, breaches, staff pressure, risk level.</div>'
-    '</div>', unsafe_allow_html=True,
-)
-
-profile_cols = st.columns(6)
-profile_fields = [
-    ("Total Beds", profile.total_beds),
-    ("Doctors", profile.doctors),
-    ("Nurses", profile.nurses),
-    ("Midwives", profile.midwives),
-    ("Ambulances", profile.ambulances),
-    ("Monthly Footfall", f"{profile.monthly_footfall:,.0f}"),
-]
-for col, (label, value) in zip(profile_cols, profile_fields):
-    col.metric(label, value)
-st.caption(f"{profile.facility_type} · {profile.ward}, {profile.zone} — Observed, PMC dataset")
-
-st.write("")
-
-# ---------------------------------------------------------------------------
-# Tabs
-# ---------------------------------------------------------------------------
-tab_occ, tab_demand, tab_forecast, tab_dss = st.tabs(
-    ["Occupancy Simulation", "Demand & Calibration", "Forecasting", "DSS Evidence"]
-)
-
-# --- Tab 1: Occupancy simulation -------------------------------------------
-with tab_occ:
-    if compare_all:
-        st.subheader("Simulated bed occupancy — scenario comparison")
-        st.caption(
-            "Low-load (40%), Baseline (60%), High-load (80%) starting occupancy — "
-            "ASSUMED scenarios, not observed hospital states."
-        )
-        shown_keys = ["LOW", "BASE", "HIGH"]
-    else:
-        st.subheader(f"Simulated bed occupancy — {SCENARIO_LABELS[selected_key]} scenario")
-        st.caption(
-            f"Starting occupancy {int(config.SCENARIOS[selected_key]*100)}% — an ASSUMED "
-            "scenario, not an observed hospital state."
-        )
-        shown_keys = [selected_key]
-
-    fig = go.Figure()
-    for name in shown_keys:
-        df = trajectories[name]
-        fig.add_trace(go.Scattergl(
-            x=df["timestamp"], y=df["occupancy_rate"] * 100,
-            name=f"{SCENARIO_LABELS[name]} ({int(df['initial_occupancy_pct'].iloc[0]*100)}% start)",
-            line=dict(color=SCENARIO_COLORS.get(name), width=1.3),
-        ))
-    fig.add_hline(y=100, line_dash="dash", line_color=ui_theme.MUTED,
-                   annotation_text="Physical capacity (100%)", annotation_position="top left")
-    fig.add_hline(y=WARN_THRESHOLD, line_dash="dot", line_color=ui_theme.WARN,
-                   annotation_text=f"High-pressure warning ({WARN_THRESHOLD:.0f}%)",
-                   annotation_position="bottom left")
-    fig.update_layout(xaxis_title="Time", yaxis_title="Occupancy rate (%)")
-    render_chart(fig, 440, time_axis=True)
-
-    if compare_all:
-        met_col, breach_col = st.columns([1.6, 1], gap="large")
-        with met_col:
-            st.markdown("#### Scenario metrics")
-            metric_cols = st.columns(len(shown_keys))
-            for col, name in zip(metric_cols, shown_keys):
-                s = summaries[name]
-                with col:
-                    st.markdown(f"**{SCENARIO_LABELS[name]}** (start {int(s['initial_occupancy']*100)}%)")
-                    st.metric("Peak occupancy", f"{s['peak_occupancy']*100:.1f}%")
-                    st.metric("Mean occupancy", f"{s['mean_occupancy']*100:.1f}%")
-                    st.metric("Capacity breach", f"{s['breach_percentage']:.1f}% of hours",
-                               help=f"Longest continuous breach: {s['longest_breach_hours']} hours")
-                    st.metric("Peak staff pressure", f"{s['peak_staff_pressure']:.2f} pts/staff")
-        with breach_col:
-            st.markdown("#### Capacity breach")
-            breach_fig = go.Figure(go.Bar(
-                x=[SCENARIO_LABELS[n] for n in shown_keys],
-                y=[summaries[n]["breach_percentage"] for n in shown_keys],
-                marker_color=[SCENARIO_COLORS.get(n) for n in shown_keys],
-                text=[f"{summaries[n]['breach_percentage']:.1f}%" for n in shown_keys],
-                textposition="outside",
-            ))
-            breach_fig.update_layout(yaxis_title="% of hours in breach")
-            render_chart(breach_fig, 360)
-    else:
-        st.markdown("#### Scenario metrics")
-        metric_cols = st.columns(len(shown_keys))
-        for col, name in zip(metric_cols, shown_keys):
-            s = summaries[name]
-            with col:
-                st.markdown(f"**{SCENARIO_LABELS[name]}** (start {int(s['initial_occupancy']*100)}%)")
-                st.metric("Peak occupancy", f"{s['peak_occupancy']*100:.1f}%")
-                st.metric("Mean occupancy", f"{s['mean_occupancy']*100:.1f}%")
-                st.metric("Capacity breach", f"{s['breach_percentage']:.1f}% of hours",
-                           help=f"Longest continuous breach: {s['longest_breach_hours']} hours")
-                st.metric("Peak staff pressure", f"{s['peak_staff_pressure']:.2f} pts/staff")
-
-    with st.expander("Risk distribution"):
-        risk_cols = st.columns(len(shown_keys))
-        for col, name in zip(risk_cols, shown_keys):
-            with col:
-                st.markdown(f"**{SCENARIO_LABELS[name]}**")
-                st.json(summaries[name]["risk_distribution"])
-        st.caption(
-            "Simulated operational risk — LOW/MEDIUM/HIGH thresholds are ASSUMED "
-            "reference points (see Advanced Settings / config.py), for illustration only."
-        )
-
-# --- Tab 2: Demand & calibration --------------------------------------------
-with tab_demand:
-    st.subheader("Demand intensity — external temporal pattern (dataset3)")
+with st.container(border=True):
     st.markdown(
-        '<div class="note">'
-        "DemandIntensity(t) = admissions(t) / mean(admissions) — dimensionless, centered "
-        "at 1.0, CALIBRATED/DERIVED from dataset3. Admissions was chosen over discharges "
-        "(near-collinear, r=0.966), staff_count (uncorrelated noise, r≈0) and flu_cases "
-        "(already substantially reflected in admissions, r=0.55 — using both would "
-        "double-count the same surge). dataset3 is an external stream; these admission "
-        "counts are OBSERVED for that stream but do <b>not</b> belong to this hospital."
-        "</div>", unsafe_allow_html=True,
+        f"**{config.HOSPITAL_NAME}** · {config.CITY}, {config.STATE} · "
+        f"CCN {cursor['ccn']} · one row per Sunday · {summary['rows']} weeks · "
+        f"{summary['corrected_weeks']} weeks flagged `is_corrected` and retained."
     )
-    di_fig = go.Figure(go.Scattergl(
-        x=demand_df["timestamp"], y=demand_df["demand_intensity"],
-        line=dict(color=ui_theme.NAVY, width=1),
+    st.caption(
+        "Primary state is reported staffed inpatient beds and staffed beds occupied. "
+        "Adult inpatient beds are a secondary check. Occupancy percentages on this page are derived."
+    )
+
+left, right = st.columns(2)
+def week_value(row: pd.Series, column: str):
+    value = row[column]
+    if pd.isna(value):
+        return None
+    return float(value)
+
+
+with left:
+    st.subheader("Replay week")
+    st.caption(
+        f"{cursor['collection_week'].date()} · week {cursor_index + 1} of {weeks}. "
+        "A missing field stays Not reported. Earlier weeks are not copied forward."
+    )
+    c1, c2 = st.columns(2)
+    c1.metric("Staffed beds occupied", beds(week_value(cursor, config.TARGET)))
+    c2.metric("Reported staffed capacity", beds(week_value(cursor, config.CAPACITY)))
+    c3, c4 = st.columns(2)
+    c3.metric("Derived occupancy", percent(week_value(cursor, config.PRIMARY_OCCUPANCY)))
+    c4.metric(
+        "ICU beds used / capacity",
+        f"{beds(week_value(cursor, config.ICU_USED))} / {beds(week_value(cursor, config.ICU_CAPACITY))}",
+    )
+with right:
+    st.subheader("How to read the numbers")
+    st.markdown(
+        """
+- **Observed:** reported 7-day averages from the HHS extract.
+- **Derived:** occupied beds divided by reported capacity, only when both exist and capacity is above zero.
+- **Predicted:** one-week-ahead model output. The held-out points did not use that week's outcome.
+- **Replay:** the same historical weeks, played in order. The cursor is not a new measurement.
+- **Simulation:** the replay week's occupied beds divided by a capacity you type in. It is not a recommendation.
+        """
+    )
+
+st.subheader("Reported beds")
+window_start = max(0, cursor_index - 51)
+shown = frame.iloc[window_start: cursor_index + 1]
+history = go.Figure()
+history.add_trace(go.Scatter(
+    x=shown["collection_week"], y=shown[config.TARGET], name="Staffed beds occupied",
+    mode="lines", line=dict(color=ui_theme.NAVY),
+))
+history.add_trace(go.Scatter(
+    x=shown["collection_week"], y=shown[config.CAPACITY], name="Reported staffed capacity",
+    mode="lines", line=dict(color=ui_theme.ACCENT),
+))
+history.add_trace(go.Scatter(
+    x=[cursor["collection_week"]], y=[week_value(cursor, config.TARGET)],
+    name="Replay cursor", mode="markers",
+    marker=dict(color=ui_theme.BAD, size=11, symbol="circle"),
+))
+if pd.Timestamp(config.TRANSITION_WEEK) <= cursor["collection_week"]:
+    history.add_vline(x=pd.Timestamp(config.TRANSITION_WEEK), line_dash="dash", line_color=ui_theme.WARN)
+    history.add_annotation(
+        x=pd.Timestamp(config.TRANSITION_WEEK), y=1, yref="paper",
+        text="Reported capacity step. Cause not established by this file.",
+        showarrow=False, yanchor="bottom", font=dict(size=11, color=ui_theme.WARN),
+    )
+history.update_yaxes(title_text="Beds")
+show(history, "Staffed beds occupied and reported staffed capacity through the replay week")
+st.caption(
+    "Gaps are unreported weeks. They are not carried forward. "
+    f"On {summary['occupied_overlap_weeks']} overlapping weeks the adult occupied-bed series differs from "
+    f"this one by at most {summary['occupied_max_abs_diff']:.1f} beds."
+)
+
+with st.expander("Adult inpatient series (secondary)"):
+    st.caption("Same hospital and weeks. These fields are missing for 17 weeks, including April to early July 2020.")
+    adult = go.Figure()
+    adult.add_trace(go.Scatter(
+        x=shown["collection_week"], y=shown[config.ADULT_TARGET], name="Adult beds occupied",
+        mode="lines", line=dict(color=ui_theme.NAVY),
     ))
-    di_fig.add_hline(y=1.0, line_dash="dash", line_color="#94A3B8")
-    di_fig.update_layout(xaxis_title="Time", yaxis_title="Demand intensity (dimensionless)")
-    render_chart(di_fig, 360, time_axis=True)
+    adult.add_trace(go.Scatter(
+        x=shown["collection_week"], y=shown[config.ADULT_CAPACITY], name="Adult inpatient capacity",
+        mode="lines", line=dict(color=ui_theme.ACCENT),
+    ))
+    adult.update_yaxes(title_text="Beds")
+    show(adult, "Adult inpatient beds occupied and adult inpatient capacity by week", height=360)
 
-    st.subheader("Calibration")
-    st.markdown(
-        '<div class="note">CALIBRATED/DERIVED, not observed — baseline_demand = '
-        "target_occupancy × total_beds / time_constant_hours, then simulated_demand(t) = "
-        "baseline_demand × demand_intensity(t). Monthly footfall is <b>not</b> used to "
-        "derive this rate and is <b>not</b> described as inpatient admissions — it is an "
-        "independent OBSERVED plausibility check only (right-most metric below).</div>",
-        unsafe_allow_html=True,
+st.subheader("One-week forecast")
+st.caption("Held-out one-week predictions for staffed beds occupied. The band was fixed on earlier weeks, before this test window.")
+with st.spinner("Fitting the one-week forecast on chronological folds."):
+    study = load_study(frame)
+
+holdout = study["holdout_predictions"]
+forecast = go.Figure()
+if len(holdout):
+    forecast.add_trace(go.Scatter(
+        x=holdout["target_date"], y=holdout["y"], name="Observed",
+        mode="lines+markers", line=dict(color=ui_theme.INK),
+    ))
+    forecast.add_trace(go.Scatter(
+        x=holdout["target_date"], y=holdout["upper"], name="Residual band",
+        mode="lines", line=dict(width=0), showlegend=False,
+    ))
+    forecast.add_trace(go.Scatter(
+        x=holdout["target_date"], y=holdout["lower"], name="Selection residual band",
+        mode="lines", line=dict(width=0), fill="tonexty", fillcolor="rgba(47,93,140,0.18)",
+    ))
+    forecast.add_trace(go.Scatter(
+        x=holdout["target_date"], y=holdout["predicted"], name="Full model",
+        mode="lines+markers", line=dict(color=ui_theme.NAVY),
+    ))
+forward = study["forward"]
+forecast.add_trace(go.Scatter(
+    x=[forward["target_date"]], y=[forward["predicted"]], name="Beyond the extract",
+    mode="markers", marker=dict(color=ui_theme.BAD, size=10, symbol="diamond"),
+))
+forecast.update_yaxes(title_text="Staffed beds occupied")
+show(forecast, "Observed and predicted staffed beds occupied on the post-transition test")
+metrics = study["metrics"]
+full = metrics[(metrics["variant"] == "A5") & (metrics["scenario"] == "post_test")]
+baseline = metrics[(metrics["variant"] == "A0") & (metrics["scenario"] == "post_test")]
+if len(full):
+    row = full.iloc[0]
+    m1, m2, m3, m4 = st.columns(4)
+    m1.metric("Fitted model", study["chosen_model"].replace("_", " "))
+    m2.metric("Full-model test MAE", f"{row['forecast_mae']:.2f} beds")
+    if len(baseline):
+        m3.metric("Persistence test MAE", f"{baseline.iloc[0]['forecast_mae']:.2f} beds")
+    m4.metric("Test weeks", f"{int(row['n_test'])}")
+comparison = "Persistence and the full model are both scored on the locked test from 2023-10-08 onward."
+if len(full) and len(baseline):
+    if float(baseline.iloc[0]["forecast_mae"]) <= float(full.iloc[0]["forecast_mae"]):
+        comparison = "On that locked test, persistence has a lower MAE than the full model."
+    else:
+        comparison = "On that locked test, the full model has a lower MAE than persistence."
+st.caption(
+    "Horizon is one week. The fitted family was chosen on target weeks before 2023-01-01. "
+    f"{comparison} The line is that full model. A lower error is not a causal effect of the extra features. "
+    "The band is the 10th to 90th percentile of earlier residuals, not a confidence interval from the test. "
+    f"The diamond is the week of {pd.Timestamp(forward['target_date']).date()}, which is outside the extract "
+    "and was fit on all observed weeks. R² on a short test is unstable and is in the table below."
+)
+
+st.subheader("Hypothetical capacity")
+st.caption("Simulation only. The slider replaces the denominator. It does not change the occupied-bed forecast and it does not recommend a bed count.")
+default_capacity = data_loader.latest_reported(frame, config.CAPACITY) or 220
+assumed = st.slider(
+    "Hypothetical reported capacity (beds)",
+    min_value=120,
+    max_value=280,
+    value=int(round(default_capacity)),
+    help="Used only as the denominator of a simulated occupancy percentage.",
+)
+observed_occupied = week_value(cursor, config.TARGET)
+s1, s2 = st.columns(2)
+if observed_occupied is None:
+    s1.metric("Latest week under this capacity", "Not reported")
+else:
+    s1.metric(
+        "Replay week under this capacity",
+        f"{observed_occupied / assumed * 100:.1f}%",
     )
-    c1, c2, c3 = st.columns(3)
-    c1.metric("Target steady-state occupancy", f"{target_occ:.2f}",
-              help="Literature-informed modelling baseline — not universally optimal.")
-    c2.metric("Baseline demand (calibrated)", f"{rate:.4f} pts/hr")
-    c3.metric("Implied fraction of footfall", f"{implied_frac:.2%}",
-              help="Plausibility check only: what share of this hospital's OBSERVED "
-                   "monthly footfall the calibrated baseline demand would imply if all "
-                   "of it were inpatient admissions. Not used to derive the rate.")
+s2.metric(
+    "Beyond-extract forecast under this capacity",
+    f"{forward['predicted'] / assumed * 100:.1f}%",
+)
+scenario = go.Figure()
+usable = shown[shown[config.TARGET].notna()]
+scenario.add_trace(go.Scatter(
+    x=usable["collection_week"],
+    y=usable[config.TARGET] / assumed * 100.0,
+    name="Simulation from observed occupied beds",
+    mode="lines",
+    line=dict(color=ui_theme.ACCENT),
+))
+if len(holdout):
+    scenario.add_trace(go.Scatter(
+        x=holdout["target_date"],
+        y=holdout["predicted"] / assumed * 100.0,
+        name="Simulation from predicted occupied beds",
+        mode="lines",
+        line=dict(color=ui_theme.NAVY, dash="dash"),
+    ))
+scenario.update_yaxes(title_text="Simulated occupancy %")
+show(scenario, "Simulated occupancy using the selected hypothetical capacity", height=360)
 
-    with st.expander("Sensitivity analysis — system adjustment time constant"):
-        st.caption(
-            "The Baseline (60% start) scenario, re-simulated across a range of "
-            "time-constant values with target occupancy held fixed at the value "
-            "set in Advanced Settings. ASSUMED parameter, explored rather than "
-            "silently fixed — not tuned to produce a particular result."
-        )
-        tc_grid = list(range(500, 5001, 250))
-        sweep_df = run_sensitivity_sweep(
-            ops_df_raw, profile.total_beds, profile.doctors, profile.nurses,
-            profile.midwives, profile.monthly_footfall, target_occ, tc_grid)
+st.subheader("Ablation on the locked test")
+st.caption(
+    "Same target, horizon, model family, and post-transition weeks. "
+    "A lower MAE than A1 is predictive contribution under this protocol, not a causal effect. "
+    "A4 and A5 use the same features."
+)
+view = study["metrics"][study["metrics"]["scenario"].isin(["post_test", "late_pre", "adult_comparison"])].copy()
+view["forecast_mae"] = view["forecast_mae"].round(2)
+view["forecast_rmse"] = view["forecast_rmse"].round(2)
+view["forecast_r2"] = view["forecast_r2"].round(3)
+view = view.rename(columns={
+    "forecast_mae": "MAE",
+    "forecast_rmse": "RMSE",
+    "forecast_r2": "R2",
+    "n_test": "Weeks",
+    "horizon_weeks": "Horizon (weeks)",
+    "variant": "Variant",
+    "scenario": "Window",
+})
+show_table(view[["Variant", "Window", "MAE", "RMSE", "R2", "Weeks", "Horizon (weeks)"]])
 
-        sens_fig = go.Figure()
-        sens_fig.add_trace(go.Scatter(
-            x=sweep_df["time_constant"], y=sweep_df["breach_pct"],
-            name="Capacity breach (% of hours)", line=dict(color=ui_theme.BAD, width=2)))
-        sens_fig.add_trace(go.Scatter(
-            x=sweep_df["time_constant"], y=sweep_df["peak_occupancy_pct"],
-            name="Peak occupancy (%)", line=dict(color=ui_theme.NAVY, width=2), yaxis="y2"))
-        sens_fig.add_vline(x=time_constant, line_dash="dash", line_color=ui_theme.MUTED,
-                            annotation_text="Current setting", annotation_position="top")
-        sens_fig.update_layout(
-            xaxis_title="System adjustment time constant (hours)",
-            yaxis=dict(title="Capacity breach (% of hours)"),
-            yaxis2=dict(title="Peak occupancy (%)", overlaying="y", side="right"),
-        )
-        render_chart(sens_fig, 360)
-        st.caption(
-            "Because baseline demand is itself derived as target_occupancy × beds / "
-            "time_constant (see Demand & Calibration above), inflow and outflow both "
-            "scale with 1/time_constant — the model stays bounded and mean-reverting "
-            "across the full range tested here, it does not run away at high time "
-            "constants. What DOES change: a short time constant lets occupancy relax "
-            "toward the target quickly (the LOW/BASE/HIGH scenario gap closes within "
-            "days), while a long time constant makes the system move slowly relative "
-            "to this dataset's ~14-month horizon — the assumed starting occupancy "
-            "persists longer, and demand fluctuations get smoothed more heavily, "
-            "which is why peak occupancy actually falls as the time constant grows. "
-            "No capacity breach occurs anywhere in this range for this hospital under "
-            "these demand-intensity fluctuations."
-        )
-        st.caption(
-            "This directly answers 'why don't breaches happen': dataset3's demand "
-            "spikes are real (up to ~1.8× the mean) but short-lived (rarely sustained "
-            "over 5 hours), and the 80% steady-state target leaves headroom to 100% "
-            "physical capacity — so under the current assumptions this hospital shows "
-            "ample simulated capacity margin, not a modelling error."
-        )
+st.subheader("Data quality")
+quality = data_loader.quality_table(frame)
+show_table(quality)
+st.caption(
+    "Blank means the source cell was empty. Suppressed means the source cell was the HHS sentinel for a small count. "
+    "Suppressed COVID admissions are not plotted or modelled as zero. "
+    f"Staffed occupancy is defined on {summary['staffed_occupancy_weeks']} weeks. "
+    f"Adult occupancy is defined on {summary['adult_occupancy_weeks']} weeks."
+)
 
-# --- Tab 3: Forecasting -----------------------------------------------------
-with tab_forecast:
-    st.subheader(f"{forecast_result['horizon_hours']}-hour-ahead admission forecast")
-    st.caption(forecast_result["description"] + " " +
-               f"Model: {forecast_result['model']} · {forecast_result['validation_method']}.")
+evidence = dss_interface.build_evidence(frame, study)
+st.download_button(
+    "Download DSS evidence",
+    data=json.dumps(evidence, indent=2, default=str),
+    file_name="middlesex_dss_evidence.json",
+    mime="application/json",
+)
 
-    m1, m2 = st.columns(2)
-    with m1:
-        st.markdown("**Admissions-only**")
-        st.metric("MAE", f"{forecast_result['admissions_only']['mae']:.2f}")
-        st.metric("R²", f"{forecast_result['admissions_only']['r2']:.3f}")
-    with m2:
-        st.markdown("**Admissions + flu features**")
-        st.metric("MAE", f"{forecast_result['admissions_plus_flu']['mae']:.2f}")
-        st.metric("R²", f"{forecast_result['admissions_plus_flu']['r2']:.3f}")
-
-    st.caption(
-        "Full held-out test period shown below — use the range buttons or the "
-        "slider underneath the chart to zoom into a week, a day, or a single "
-        "6-hour forecast window."
-    )
-    ts = pd.to_datetime(forecast_result["test_timestamps"])
-    fc_fig = go.Figure()
-    fc_fig.add_trace(go.Scattergl(x=ts, y=forecast_result["test_actual"],
-                                   name="Actual admissions", line=dict(color=ui_theme.INK, width=1.2)))
-    fc_fig.add_trace(go.Scattergl(x=ts, y=forecast_result["test_predicted"],
-                                   name="Forecast (6h ahead) — PREDICTED",
-                                   line=dict(color=ui_theme.BAD, width=1.2)))
-    fc_fig.update_layout(xaxis_title="Time", yaxis_title="Admissions")
-    # Default zoom: last 14 days of the test period, so it opens legible
-    # rather than as a 1994-hour blur — the range selector/slider un-zooms.
-    if len(ts) > 0:
-        fc_fig.update_xaxes(range=[ts[max(0, len(ts) - 24 * 14)], ts[-1]])
-    render_chart(fc_fig, 400, time_axis=True)
-    st.markdown(
-        '<div class="note">Modest predictive performance, reported honestly (MAE/R² above '
-        "are the model's actual current test-set numbers, not overstated). This is a "
-        "supplementary future-demand signal for the DSS — a PREDICTED quantity, not a "
-        "clinical forecasting tool, and not the direct driver of the occupancy simulator "
-        "(the simulator is driven by demand_intensity, above).</div>",
-        unsafe_allow_html=True,
-    )
-
-# --- Tab 4: DSS evidence -----------------------------------------------------
-with tab_dss:
-    st.subheader("Structured evidence handed to the Decision Support System")
-    st.caption(
-        "One record per scenario, matching the DSS schema: peak/mean/min occupancy, "
-        "breach hours & percentage, longest breach, maximum capacity excess, staff "
-        "pressure, forecast performance. No composite readiness score is invented here "
-        "— only what the DSS interface explicitly defines below."
-    )
-    ev_df = pd.DataFrame(evidence).drop(columns=["risk_distribution_pct", "notes"])
-    st.dataframe(ev_df, width="stretch")
-
-    with st.expander("Full evidence JSON (includes risk distribution & notes)"):
-        st.json(evidence)
-
-    export = {
-        "hospital": profile.to_dict(),
-        "config": {
-            "target_steady_state_occupancy": target_occ,
-            "system_adjustment_time_constant_hours": time_constant,
-            "hours_per_month": config.HOURS_PER_MONTH,
-            "implied_admission_fraction_of_footfall": round(implied_frac, 5),
-        },
-        "evidence": evidence,
-        "forecast_metrics": {
-            "admissions_only": forecast_result["admissions_only"],
-            "admissions_plus_flu": forecast_result["admissions_plus_flu"],
-        },
-    }
-    st.download_button(
-        "Download DSS evidence (JSON)",
-        data=json.dumps(export, indent=2, default=str),
-        file_name=f"dss_evidence_{profile.name.replace(' ', '_')}.json",
-        mime="application/json",
-    )
+if st.session_state.hc_replay_playing:
+    time.sleep(0.7)
+    st.session_state.hc_replay_index = (cursor_index + 1) % weeks
+    st.rerun()

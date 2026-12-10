@@ -1,0 +1,26 @@
+{
+  "target": "inpatient_beds_used_7_day_avg",
+  "capacity": "inpatient_beds_7_day_avg",
+  "adult_target": "all_adult_hospital_inpatient_bed_occupied_7_day_avg",
+  "horizon_weeks": 1,
+  "lags": [
+    1,
+    2,
+    4
+  ],
+  "min_train_observed": 78,
+  "seed": 42,
+  "selection_target_dates_before": "2023-01-01",
+  "late_pre": [
+    "2023-01-01",
+    "2023-09-24"
+  ],
+  "post_test_from": "2023-10-08",
+  "chosen_model": "ridge",
+  "residual_band": "selection-window empirical 10th to 90th percentile of prediction minus observed",
+  "versions": {
+    "numpy": "2.5.4",
+    "pandas": "3.0.6",
+    "scikit-learn": "1.10.0"
+  }
+}

@@ -3,9 +3,9 @@ Entry point for the ablation study.
 
     python -m ablation.run --domain {manufacturing,healthcare,arch,all} --seeds 5
 
-Stochastic autoencoders run once per seed. The healthcare simulation and the
-linear admission forecast are deterministic and run once. Thresholds are
-frozen on validation before any test metric is computed.
+Stochastic autoencoders run once per seed. The healthcare occupied-bed
+forecast is deterministic and runs once. Thresholds are frozen on validation
+before any manufacturing test metric is computed.
 """
 
 from __future__ import annotations
@@ -42,8 +42,8 @@ MFG_METRICS = [
     "raw_alarm_rows", "alarm_episodes", "false_alarm_rows", "false_alarm_episodes",
     "auroc", "pr_auc",
 ]
-HC_METRICS = ["peak_occupancy", "mean_occupancy", "capacity_breaches", "rmse_vs_full"]
-FC_METRICS = ["forecast_mae", "forecast_r2", "forecast_rmse"]
+HC_METRICS = ["forecast_mae", "forecast_rmse", "forecast_r2", "n_test"]
+HC_VARIANTS = ["A0", "A1", "A2_no_regime", "A2", "A3", "A4", "A5"]
 
 
 def _record(domain: str, variant: str, seed: int, scenario: str, metric: str, value) -> dict:
@@ -105,25 +105,14 @@ def run_manufacturing(seeds: list[int], data_dir: Path | None, out_dir: Path) ->
 
 
 def run_healthcare(out_dir: Path) -> list[dict]:
-    from ablation.healthcare_study import run_forecasts, run_occupancy
+    from ablation.healthcare_study import run_healthcare_rows
     del out_dir
     set_seed(42)
     rows: list[dict] = []
-    for record in run_occupancy(variants("healthcare")):
-        scenario = str(int(round(record["initial_occupancy"] * 100)))
-        for metric in HC_METRICS + ["min_occupancy", "floor_events", "runtime_s"]:
-            rows.append(_record("healthcare", record["variant"], 0, scenario, metric, record[metric]))
-        if record["variant"] == "full":
-            occupied = record["occupied"]
-            if occupied.min() < -1e-9 or occupied.max() - record["capacity"] > 1e-6:
-                LOG.warning(
-                    "full-model occupancy left [0, capacity] at scenario %s (min %.4f max %.4f capacity %s)",
-                    scenario, occupied.min(), occupied.max(), record["capacity"],
-                )
-    for record in run_forecasts(variants("forecast")):
-        for metric in FC_METRICS + ["n_test", "runtime_s", "forecast_mae_native", "forecast_r2_native"]:
-            if metric in record:
-                rows.append(_record("healthcare", record["variant"], 0, "forecast", metric, record[metric]))
+    for record in run_healthcare_rows():
+        rows.append(_record(
+            "healthcare", record["variant"], record["seed"], record["scenario"], record["metric"], record["value"],
+        ))
     return rows
 
 
@@ -191,25 +180,20 @@ def write_outputs(rows: list[dict], out_dir: Path, domain: str) -> None:
             out_dir / "manufacturing_events_detected",
         )
     if "healthcare" in domains:
-        parts.append("## Healthcare occupancy\n")
-        parts.append(markdown_table(agg, "healthcare", HC_METRICS, ["40", "60", "80"]))
-        parts.append("## Admissions forecast\n")
-        parts.append(markdown_table(agg, "healthcare", FC_METRICS, ["forecast"]))
+        parts.append("## Healthcare occupied-bed forecast\n")
+        parts.append("Deltas are against A1 on the same window. A negative MAE delta is a lower error. This is predictive contribution under the locked protocol, not a causal effect.\n")
+        parts.append(markdown_table(agg, "healthcare", HC_METRICS, ["post_test", "late_pre", "adult_comparison"]))
         latex_parts.append(latex_table(
-            agg, "healthcare", HC_METRICS, ["40", "60", "80"],
-            "Healthcare occupancy ablations. RMSE is against the full-model occupancy trajectory.",
-        ))
-        latex_parts.append(latex_table(
-            agg, "healthcare", FC_METRICS, ["forecast"],
-            "Six-hour admissions forecast, including naive baselines.",
+            agg, "healthcare", ["forecast_mae", "forecast_rmse", "forecast_r2", "n_test"], ["post_test"],
+            "One-week-ahead staffed beds occupied. Post-transition test. Delta is against A1.",
         ))
         bar_chart(
-            agg, "healthcare", "peak_occupancy", "60",
-            [item["name"] for item in variants("healthcare")],
-            "Peak occupancy (start at 60%)",
-            out_dir / "healthcare_peak_occupancy",
+            agg, "healthcare", "forecast_mae", "post_test",
+            HC_VARIANTS,
+            "MAE (beds)",
+            out_dir / "healthcare_forecast_mae",
         )
-    if "architecture" in domains or domain in {"arch", "all"}:
+    if "architecture" in domains or domain in {"arch", "all", "healthcare"}:
         caps = pd.DataFrame(capability_rows())
         caps.to_csv(out_dir / "architecture_capabilities.csv", index=False)
         text = capability_markdown(caps)
@@ -219,7 +203,7 @@ def write_outputs(rows: list[dict], out_dir: Path, domain: str) -> None:
         capability_chart(caps, out_dir / "architecture_capabilities")
     (out_dir / "ablation_tables.md").write_text("\n".join(parts), encoding="utf-8")
     (out_dir / "ablation_tables.tex").write_text("\n".join(latex_parts), encoding="utf-8")
-    if "manufacturing" in domains and ((frame["variant"] == "full") & (frame["seed"] == 42)).any():
+    if domain in {"manufacturing", "all"} and "manufacturing" in domains and ((frame["variant"] == "full") & (frame["seed"] == 42)).any():
         reproduction = write_reproduction(frame, out_dir)
         LOG.info("baseline reproduction (seed 42 full):\n%s", reproduction.to_string(index=False))
 
@@ -247,8 +231,14 @@ def main(argv: list[str] | None = None) -> None:
         rows.extend(run_manufacturing(seeds, args.data_dir, args.out_dir))
     if args.domain in {"healthcare", "all", "arch"}:
         rows.extend(run_healthcare(args.out_dir))
-    if args.domain in {"arch", "all"}:
-        rows.extend(numeric_rows(rows))
+    if args.domain == "healthcare":
+        previous = args.out_dir / "ablation_tidy.csv"
+        if previous.is_file():
+            kept = pd.read_csv(previous)
+            kept = kept[kept["domain"] == "manufacturing"]
+            rows.extend(kept.to_dict("records"))
+    if args.domain in {"arch", "all", "healthcare"}:
+        rows.extend(numeric_rows([row for row in rows if row.get("domain") != "architecture"]))
     if not rows:
         raise RuntimeError("no results were produced")
     write_outputs(rows, args.out_dir, args.domain)

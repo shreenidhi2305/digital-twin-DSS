@@ -53,8 +53,9 @@ TWINS = {
         "dir": "healthcare_twin",
         "entry": "app.py",
         "blurb": (
-            "Hospital capacity and occupancy simulation with Low / Baseline / "
-            "High-load scenarios, forecasting, live playback and DSS evidence export."
+            "Middlesex Hospital weekly bed census, 2020-03-15 to 2024-04-21. "
+            "Derived occupancy, a one-week forecast, and hypothetical capacity "
+            "scenarios. Not a live hospital feed."
         ),
     },
     "retail": {

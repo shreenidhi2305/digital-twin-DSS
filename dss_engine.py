@@ -35,9 +35,10 @@ ASPECT_COLUMNS = [
 VALID_SECTORS = ("healthcare", "manufacturing", "business")
 
 # Fusion weights: how much the readiness index trusts the macro (literature/
-# news sentiment) signal vs. the live operational (twin) signal. Twin signal
-# dominates because it reflects *current* conditions; NLP signal reflects
-# general sentiment/context around the technology, which moves more slowly.
+# news sentiment) signal vs. the twin's operational evidence. The twin signal
+# dominates. For healthcare that evidence is the last reported week of a
+# historical extract, not a live hospital feed. NLP reflects the broader
+# technology discourse, which moves more slowly.
 # Document and justify this split in your report rather than treating it as
 # arbitrary -- the retail twin's business_health_score() weights are a good
 # model for how to write that justification.
@@ -171,14 +172,18 @@ def compute_readiness_index(nlp_evidence: NLPEvidence, twin_evidence: dict) -> R
     explanation = []
     if twin_component is None:
         explanation.append(
-            f"Live twin status is '{twin_evidence['status']}'. "
-            "This replay contains no reported failure to grade, so the twin "
-            "is not given the 65% fusion weight. The readiness index is the "
-            "literature/news component only."
+            f"Twin status is '{twin_evidence['status']}'. "
+            + (
+                "This replay contains no reported failure to grade, so the twin "
+                "is not given the 65% fusion weight. The readiness index is the "
+                "literature/news component only."
+                if twin_evidence.get("domain") == "manufacturing"
+                else "No twin operational score was computed, so the readiness index is the literature/news component only."
+            )
         )
     else:
         explanation.append(
-            f"Live twin status is '{twin_evidence['status']}' "
+            f"Twin status is '{twin_evidence['status']}' "
             f"(operational score {twin_component:.1f}/100, {twin_evidence['score_provenance']})."
         )
     detection_note = _detection_note(twin_evidence)
@@ -205,7 +210,7 @@ def compute_readiness_index(nlp_evidence: NLPEvidence, twin_evidence: dict) -> R
         )
     if twin_component is not None and abs(nlp_component - twin_component) > 30:
         explanation.append(
-            "Note: literature sentiment and live operational health disagree sharply "
+            "Note: literature sentiment and the twin operational score disagree sharply "
             "for this sector -- worth investigating before trusting either signal alone."
         )
 
@@ -274,7 +279,7 @@ if __name__ == "__main__":
 
     # --- Healthcare ---
     raw_hc_list = run_healthcare_twin(here / "healthcare_twin")
-    twin_hc = adapt_healthcare_evidence(raw_hc_list, scenario="BASE")
+    twin_hc = adapt_healthcare_evidence(raw_hc_list)
     nlp_hc = load_nlp_evidence(str(aspects_csv), "healthcare")
     results["healthcare"] = compute_readiness_index(nlp_hc, twin_hc)
 

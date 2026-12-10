@@ -18,7 +18,6 @@ from ablation.mfg_data import TEST_START, TRAIN_START, VAL_START, MetroStudyData
 from ablation.mfg_eval import freeze_thresholds
 from ablation.paths import PUBLISHED_MODEL_DIR, ensure_import_paths
 from ablation.registry import variants
-from ablation.seeding import set_seed
 from dt.episodes import episode_ids, observed_seconds
 
 ensure_import_paths()
@@ -28,9 +27,7 @@ def test_registry_lists_requested_variants():
     manufacturing = {item["name"] for item in variants("manufacturing")}
     assert manufacturing == {"full", "signals_only", "no_episode_merge", "hidden_8", "hidden_16", "hidden_32"}
     healthcare = {item["name"] for item in variants("healthcare")}
-    assert {"full", "constant_outflow", "flat_demand"} <= healthcare
-    forecast = {item["name"] for item in variants("forecast")}
-    assert {"admissions_only", "admissions_plus_flu", "persistence", "same_hour_previous_day"} <= forecast
+    assert {"A0", "A1", "A2", "A2_no_regime", "A3", "A4", "A5", "A1_adult", "A5_adult"} <= healthcare
 
 
 def test_splits_do_not_overlap():
@@ -99,54 +96,6 @@ def test_published_artifact_numbers_are_unchanged():
     thresholds = json.loads((PUBLISHED_MODEL_DIR / "thresholds.json").read_text(encoding="utf-8"))
     assert thresholds["thresholds"]["1.0"]["threshold"] == pytest.approx(0.023753321729600516)
     assert thresholds["frozen_before_test"] is True
-
-
-def test_full_model_occupancy_stays_inside_capacity():
-    import config
-    import data_loader
-    import demand_intensity
-    import digital_twin
-    import hospital_profile
-    import hospital_selector
-
-    pmc = data_loader.load_pmc_infrastructure()
-    profile = hospital_profile.build_profile(hospital_selector.get_facility(pmc))
-    demand = demand_intensity.compute_simulated_demand(
-        data_loader.load_operational_stream(), profile.total_beds, profile.monthly_footfall,
-    )
-    flat = demand_intensity.compute_simulated_demand(
-        data_loader.load_operational_stream(), profile.total_beds, profile.monthly_footfall, pattern="flat",
-    )
-    assert flat["demand_intensity"].eq(1.0).all()
-    assert demand["simulated_demand"].mean() == pytest.approx(flat["simulated_demand"].mean())
-    for initial in config.SCENARIOS.values():
-        sim = digital_twin.run_simulation(
-            demand, profile.total_beds, profile.doctors, profile.nurses, profile.midwives, initial,
-        )
-        occupied = sim["occupied_beds"].to_numpy()
-        assert occupied.min() >= -1e-9
-        assert occupied.max() <= profile.total_beds + 1e-6
-        constant = digital_twin.run_simulation(
-            demand, profile.total_beds, profile.doctors, profile.nurses, profile.midwives, initial,
-            outflow_mode="constant",
-            constant_outflow=float(demand["hospital_baseline_admission_rate"].iloc[0]),
-        )
-        assert constant["occupied_beds"].min() >= -1e-9
-
-
-def test_forecast_baselines_share_the_published_split():
-    import data_loader
-    import forecasting
-
-    set_seed(42)
-    result = forecasting.forecast_with_naive_baselines(data_loader.load_operational_stream())
-    native = result["native"]["admissions_plus_flu"]["mae"]
-    shared = result["shared_test"]["admissions_plus_flu"]["mae"]
-    assert shared == pytest.approx(native)
-    for name in ("admissions_only", "admissions_plus_flu", "persistence", "same_hour_previous_day"):
-        stats = result["shared_test"][name]
-        assert stats["n_test"] > 100
-        assert np.isfinite(stats["mae"]) and np.isfinite(stats["r2"])
 
 
 def test_seed42_baseline_file_when_present():

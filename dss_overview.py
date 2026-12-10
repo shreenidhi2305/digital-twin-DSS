@@ -78,7 +78,7 @@ def build_sector_result(sector: str, twin_dirs: dict, aspects_csv: Path):
         twin_evidence = adapt_manufacturing_evidence(raw)
     elif sector == "healthcare":
         raw_list = run_healthcare_twin(twin_dirs["healthcare"])
-        twin_evidence = adapt_healthcare_evidence(raw_list, scenario="BASE")
+        twin_evidence = adapt_healthcare_evidence(raw_list)
     elif sector == "business":
         dss_payload, health_score = run_retail_twin(twin_dirs["business"])
         twin_evidence = adapt_retail_evidence(dss_payload, health_score)
@@ -164,7 +164,7 @@ with brief_l:
         <div class="brief-card">
         <h3>Abstract</h3>
         <p>This project implements an AI-based decision support system that fuses
-        literature and news sentiment (NLP) with live digital-twin evidence from
+        literature and news sentiment (NLP) with digital-twin evidence from
         three domains. Each twin turns operational data into a compact, provenance-tagged
         evidence packet. The fusion layer then produces an explainable
         <b>Digital Twin Readiness Index</b> per sector — so a decision maker can see

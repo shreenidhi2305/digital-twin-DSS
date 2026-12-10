@@ -24,7 +24,7 @@ dss_project/
 │   └── data/               <- place MetroPT3_AirCompressor_.csv here (not in git)
 ├── healthcare_twin/        <- full copy of twin_app
 │   ├── app.py, config.py, digital_twin.py, dss_interface.py, ...
-│   └── data/ (PMC_Hospital_Infrastructure.csv, dataset3.csv)
+│   └── data/ (middlesex_hospital_raw_215.csv, generated modelling table)
 └── retail_twin/             <- full copy of retail_digital_twin
     ├── app.py, twin.py, simulation.py, recommendations.py, ...
     ├── models/demand_model.pkl
@@ -91,8 +91,8 @@ On the DSS Overview page, first load will:
    scores the twin on whether an alarm episode overlaps each reported
    failure inside that replay, and fuses that score with the
    literature/news component.
-2. Run the healthcare twin's simulation for the default facility (Kamla
-   Nehru Hospital) across the LOW/BASE/HIGH presets
+2. Score the Middlesex Hospital weekly extract (2020-03-15 to 2024-04-21):
+   reported staffed beds, derived occupancy, and a one-week occupied-bed forecast
 3. Run the retail twin's simulation for a sample network (3 stores × 10
    items) using the real trained demand model
 4. Load `master_nlp_aspects.csv` and aggregate sentiment per sector
@@ -121,9 +121,10 @@ add that key to `_SHARED_STATE_KEYS` in `twin_embed.py`.
 
 ## What you can safely add or swap later
 
-- **A different hospital**: `run_healthcare_twin(twin_dir, hospital_name="...")`
-  in `twin_runners.py` — any facility name from
-  `healthcare_twin/data/PMC_Hospital_Infrastructure.csv`.
+- **Healthcare is Middlesex Hospital only.** `run_healthcare_twin` reads
+  `healthcare_twin/data/middlesex_hospital_raw_215.csv` and will not switch
+  to another facility. The previous PMC simulation is in
+  `healthcare_twin/legacy_pmc/` and is not on the live path.
 - **A different retail scenario**: `run_retail_twin(twin_dir, scenario_name=...,
   demand_pct=..., lead_time_delta=...)` — same presets as `retail_twin/app.py`'s
   sidebar (Demand Surge, Supply Disruption, Combined Disruption, or Custom).
@@ -158,6 +159,12 @@ metric), and `healthcare_twin/app.py` has a one-line fix in the Forecasting tab
 The manufacturing and healthcare twins are compared in `ablation/`. Retail is
 not part of the study. Variants are listed in `ablation/registry.yaml`.
 
+The healthcare study forecasts staffed inpatient beds occupied one week ahead
+at Middlesex Hospital. It does not use the retired PMC simulation. Model family
+is chosen on target weeks before 2023-01-01. The locked test is the
+post-2023-10-08 window. Results and the model card are written to
+`results/healthcare/` as well as the combined ablation tables.
+
 The manufacturing run retrains the sparse autoencoder (MSE plus an L1 penalty
 on the hidden units) and freezes each alarm threshold on validation. It needs
 the training tables (`features.parquet`, `eval_index.parquet`,
@@ -174,8 +181,8 @@ python -m ablation.run --domain all --seeds 5 --data-dir PATH_TO_PACKAGE
 python -m pytest ablation/tests/test_ablation.py manufacturing_twin/tests/test_metropt3.py
 ```
 
-`--seeds 5` uses seeds 42 through 46. Seed 42 is the published seed. Healthcare
-simulation and the linear forecast are deterministic, so they run once.
+`--seeds 5` uses seeds 42 through 46. Seed 42 is the published manufacturing
+seed. The healthcare forecast is deterministic, so it runs once.
 Outputs land in `results/ablation/`: one tidy CSV, an aggregated CSV with mean,
 std, and delta versus the full variant, Markdown and LaTeX tables, and one
 figure per domain (PNG and PDF). Checkpoints are cached under
