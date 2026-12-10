@@ -239,7 +239,7 @@ if results:
                 f'<div style="margin-top:10px;font-size:0.85rem;color:#5C6B7A;">'
                 f'Twin {pill(result.twin_evidence["status"], STATUS_COLORS)}'
                 + (
-                    "<br>Readiness number is the literature/news component. The twin reports an anomaly alarm separately."
+                    "<br>This replay has no reported failure to grade, so readiness is the literature/news component only."
                     if result.twin_component is None else ""
                 )
                 + "</div></div>",

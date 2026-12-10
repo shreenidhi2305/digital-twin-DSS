@@ -244,6 +244,28 @@ def test_evidence_packet_has_no_failure_probability():
     from evidence_schema import adapt_manufacturing_evidence
     adapted = adapt_manufacturing_evidence(packet)
     assert adapted["operational_score"] is None
+    assert adapted["score_provenance"] == "unavailable"
+
+    caught = dict(packet)
+    caught["reported_event_detection"] = {
+        "events_in_window": 1,
+        "events_caught": 1,
+        "event_ids_in_window": ["E3"],
+        "event_ids_caught": ["E3"],
+    }
+    detected = adapt_manufacturing_evidence(caught)
+    assert detected["operational_score"] == 100.0
+    assert detected["score_provenance"] == "dss_derived"
+    assert detected["key_metrics"]["events_caught"] == "E3"
+
+    missed = dict(packet)
+    missed["reported_event_detection"] = {
+        "events_in_window": 1,
+        "events_caught": 0,
+        "event_ids_in_window": ["E3"],
+        "event_ids_caught": [],
+    }
+    assert adapt_manufacturing_evidence(missed)["operational_score"] == 0.0
     assert "failure_probability" not in adapted["key_metrics"]
     assert "tool_wear_min" not in adapted["key_metrics"]
     assert "anomaly_score" in adapted["key_metrics"]

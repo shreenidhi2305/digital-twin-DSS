@@ -87,8 +87,10 @@ page config). The manufacturing page is the MetroPT-3 anomaly-alarm replay.
 On the DSS Overview page, first load will:
 1. Run the manufacturing twin on a MetroPT-3 window (2020-06-04 to
    2020-06-05 12:00 by default) with the frozen sparse autoencoder. The
-   packet is an anomaly alarm, not a failure probability. The sector
-   readiness number uses the literature/news component only.
+   packet is an anomaly alarm, not a failure probability. The overview
+   scores the twin on whether an alarm episode overlaps each reported
+   failure inside that replay, and fuses that score with the
+   literature/news component.
 2. Run the healthcare twin's simulation for the default facility (Kamla
    Nehru Hospital) across the LOW/BASE/HIGH presets
 3. Run the retail twin's simulation for a sample network (3 stores × 10

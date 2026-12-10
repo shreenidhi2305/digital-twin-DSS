@@ -32,8 +32,8 @@ Your three twins already each produce a "decision-ready evidence packet"
 (manufacturing: twin.evidence_for_dss(), healthcare: dss_interface.build_evidence(),
 retail: simulation.export_dss_evidence() payload). They're all well-formed, but
 each has a *different shape* and a different notion of "how healthy is this
-domain right now" (or, for healthcare, no composite score at all — deliberately,
-per its README: "that's the overarching DSS's job").
+domain right now" (healthcare and manufacturing do not emit a 0–100 score
+themselves — that number is derived here).
 
 This module is that translation step: three adapter functions that take each
 twin's native output and produce one shared `StandardEvidence` shape. Nothing
@@ -115,10 +115,24 @@ def _standard(domain, entity, status, operational_score, score_provenance,
 # Manufacturing — MetroPT-3 sparse autoencoder (anomaly detection).
 #
 # The twin reports a reconstruction-error alarm. It does not produce a
-# failure probability, a remaining useful life, or a 0–100 health score.
-# operational_score is left empty on purpose: rescaling the MSE, or mapping
-# the alarm to 0/100, would invent a substitute for the removed KPI.
+# failure probability or a remaining useful life. The 0–100 operational
+# score is the twin's detection record on this replay (DSS-derived): the
+# share of reported failures inside the window that an alarm episode
+# overlaps. A high anomaly score is the finding, not a penalty.
 # ---------------------------------------------------------------------------
+def _manufacturing_operational_score(evidence: dict):
+    """100 × reported events caught / reported events inside the replay window."""
+    detection = evidence.get("reported_event_detection") or {}
+    try:
+        in_window = int(detection.get("events_in_window") or 0)
+        caught = int(detection.get("events_caught") or 0)
+    except (TypeError, ValueError):
+        return None
+    if in_window <= 0:
+        return None
+    return max(0.0, min(100.0, 100.0 * caught / in_window))
+
+
 def adapt_manufacturing_evidence(evidence: dict) -> dict:
     if not evidence:
         raise ValueError("Empty manufacturing evidence — has the twin been update()'d yet?")
@@ -147,30 +161,39 @@ def adapt_manufacturing_evidence(evidence: dict) -> dict:
         risk_flags.append(f"Data quality: {flag}")
 
     episode = evidence.get("active_episode") or {}
+    detection = evidence.get("reported_event_detection") or {}
+    operational_score = _manufacturing_operational_score(evidence)
+    key_metrics = {
+        "anomaly_score": score,
+        "threshold": evidence["threshold"],
+        "alarm": alarm,
+        "budget_episodes_per_day": float(evidence["budget"]),
+        "operating_state": evidence.get("operating_state"),
+        "active_episode_start": episode.get("start"),
+    }
+    provenance = {
+        "anomaly_score": "PREDICTED",
+        "threshold": "CALIBRATED",
+        "alarm": "PREDICTED",
+        "budget_episodes_per_day": "ASSUMED",
+        "operating_state": "CALIBRATED",
+        "active_episode_start": "PREDICTED",
+    }
+    if operational_score is not None:
+        key_metrics["events_in_window"] = ", ".join(detection.get("event_ids_in_window") or [])
+        key_metrics["events_caught"] = ", ".join(detection.get("event_ids_caught") or []) or "none"
+        provenance["events_in_window"] = "DSS_DERIVED"
+        provenance["events_caught"] = "DSS_DERIVED"
     return _standard(
         domain="manufacturing",
         entity=evidence.get("machine", "APU-01"),
         status=status,
-        operational_score=None,
-        score_provenance="unavailable",
+        operational_score=operational_score,
+        score_provenance="dss_derived" if operational_score is not None else "unavailable",
         risk_flags=risk_flags,
         recommendation=evidence["recommendation"],
-        key_metrics={
-            "anomaly_score": score,
-            "threshold": evidence["threshold"],
-            "alarm": alarm,
-            "budget_episodes_per_day": float(evidence["budget"]),
-            "operating_state": evidence.get("operating_state"),
-            "active_episode_start": episode.get("start"),
-        },
-        provenance={
-            "anomaly_score": "PREDICTED",
-            "threshold": "CALIBRATED",
-            "alarm": "PREDICTED",
-            "budget_episodes_per_day": "ASSUMED",
-            "operating_state": "CALIBRATED",
-            "active_episode_start": "PREDICTED",
-        },
+        key_metrics=key_metrics,
+        provenance=provenance,
         raw_evidence=evidence,
     )
 
