@@ -107,3 +107,15 @@ def test_seed42_baseline_file_when_present():
     assert len(primary) == 1
     # Three reported test events. Allow a one-event swing for library-version noise.
     assert abs(primary["delta"].iloc[0]) <= 1
+
+
+def test_pca_selects_one_distinct_feature_per_component():
+    from ablation.pca_study import select_features
+
+    rng = np.random.default_rng(0)
+    a, b = rng.normal(size=(2, 500))
+    values = np.column_stack([a, a + 0.01 * rng.normal(size=500), b, b + 0.01 * rng.normal(size=500)])
+    table = select_features(values, ("a1", "a2", "b1", "b2"))
+    assert len(table) == 2
+    assert table["cumulative_variance"].iloc[-1] >= 0.95
+    assert {name[0] for name in table["feature"]} == {"a", "b"}

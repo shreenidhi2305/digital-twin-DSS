@@ -100,6 +100,18 @@ The dashboard shows a "model may be drifting" banner when the alarm rate
 over a revealed span of at least 7 days is more than twice the selected
 budget.
 
+## PCA feature-selection study
+
+`ablation/pca_study.py` fits PCA on the training rows, keeps one original
+feature for each component needed to explain 95% of the variance, and
+retrains the same autoencoder on that subset. The comparison with the full
+23-feature model is in `results/pca_manufacturing/REPORT.md`. The frozen
+model used by the dashboard is unchanged.
+
+```bash
+python -m ablation.pca_study --data-dir <path to metropt3_sae_package>
+```
+
 ## Removed from the previous twin
 
 The previous module scored a synthetic AI4I-style stream with XGBoost.

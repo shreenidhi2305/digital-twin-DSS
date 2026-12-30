@@ -65,22 +65,25 @@ def _evaluate(model: MetroSAE, matrix: torch.Tensor, hidden: int) -> tuple[float
     return se / n, float(fraction.mean()), int((fraction == 0).sum()), n
 
 
-def train_sae(data: MetroStudyData, feature_mode: str, hidden_dim: int, seed: int,
-              cache_dir: Path) -> dict:
+def train_sae(data: MetroStudyData, feature_mode: str | tuple[str, ...], hidden_dim: int, seed: int,
+              cache_dir: Path, label: str | None = None) -> dict:
     """
     Train or load one SAE. The cache key is the training configuration, so
     variants that share a model (full vs no episode merge) do not retrain.
     """
     cache_dir.mkdir(parents=True, exist_ok=True)
-    tag = f"{feature_mode}_h{hidden_dim}_seed{seed}"
+    names = feature_names(feature_mode)
+    mode_name = label or (feature_mode if isinstance(feature_mode, str) else "subset")
+    tag = f"{mode_name}_h{hidden_dim}_seed{seed}"
     model_path = cache_dir / f"{tag}.pt"
     meta_path = cache_dir / f"{tag}.json"
     if model_path.is_file() and meta_path.is_file():
         meta = json.loads(meta_path.read_text(encoding="utf-8"))
+        if tuple(meta["feature_names"]) != tuple(names):
+            raise RuntimeError(f"cached model {tag} was trained on different features")
         meta["cached"] = True
         return meta
 
-    names = feature_names(feature_mode)
     train_rows = _fit_mask(data, "train")
     val_rows = _fit_mask(data, "validation")
     if int(train_rows.sum()) < 100_000:
@@ -140,7 +143,7 @@ def train_sae(data: MetroStudyData, feature_mode: str, hidden_dim: int, seed: in
     torch.save(best_state, model_path)
     meta = {
         "tag": tag,
-        "feature_mode": feature_mode,
+        "feature_mode": mode_name,
         "hidden_dim": hidden_dim,
         "seed": seed,
         "n_features": len(names),
