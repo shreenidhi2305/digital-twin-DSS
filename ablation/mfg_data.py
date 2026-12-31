@@ -58,7 +58,12 @@ def split_of(timestamps: pd.Series) -> np.ndarray:
     )
 
 
-def feature_names(mode: str) -> tuple[str, ...]:
+def feature_names(mode: str | tuple[str, ...]) -> tuple[str, ...]:
+    if isinstance(mode, tuple):
+        unknown = [name for name in mode if name not in FULL_FEATURES]
+        if unknown or not mode:
+            raise ValueError(f"invalid feature subset: {mode}")
+        return mode
     if mode == "full":
         return FULL_FEATURES
     if mode == "signals":
@@ -82,7 +87,7 @@ class MetroStudyData:
     events: pd.DataFrame
     source: str
 
-    def matrix(self, mode: str) -> np.ndarray:
+    def matrix(self, mode: str | tuple[str, ...]) -> np.ndarray:
         names = feature_names(mode)
         index = [FULL_FEATURES.index(name) for name in names]
         return self.values[:, index]
